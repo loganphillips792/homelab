@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- Preview with fake Home Assistant data. From docker/homeassistant:
+       python3 -m http.server 8129 --bind 127.0.0.1
+     then open http://localhost:8129/dev/
+     Options: ?data=live (rooms backed by fake entities), &gone=1 (one of each unavailable),
+              &night=1, &sky=rainy (any Home Assistant weather state),
+              &theme=atomic, &idle=0.05 (minutes before artwork shows),
+              &now=2026-09-23T12:58 (freeze the clock) -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Wall dashboard preview</title>
+<style>body { margin: 0 }</style>
+<script type="module">
+  const q = new URLSearchParams(location.search);
+  const v = Date.now(); // never preview a cached file
+  await import(`../www/wall-dashboard/wall-dashboard-card.js?v=${v}`);
+
+  if (q.get("now")) {
+    const RealDate = Date, at = new RealDate(q.get("now")).getTime();
+    window.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(at); } };
+  }
+  const live = q.get("data") === "live";
+  const gone = q.has("gone");
+  const climate = (current_temperature, temperature, hvac_action, state = "heat") => ({
+    state, attributes: { current_temperature, temperature, hvac_action, target_temp_step: 0.5, min_temp: 50, max_temp: 80 },
+  });
+  let states = {
+    "weather.forecast_home": { state: q.get("sky") || "partlycloudy", attributes: { temperature: 41 } },
+    "sun.sun": { state: q.has("night") ? "below_horizon" : "above_horizon", attributes: {} },
+    "light.living_room": { state: "on", attributes: {} },
+    "switch.kitchen": { state: "off", attributes: {} },
+    "light.bedroom": { state: gone ? "unavailable" : "on", attributes: {} },
+    "climate.living_room": climate(70.5, 72, "heating"),
+    "climate.kitchen": climate(69, null, "off", "off"),
+    "climate.bedroom": gone ? { state: "unavailable", attributes: {} } : climate(66, 64, "idle"),
+  };
+  const rooms = [
+    { name: "Living Room", plan: "living", art: "sofa", lamp: "floor" },
+    { name: "Kitchen", plan: "kitchen", art: "stove", lamp: "pendant" },
+    { name: "Bedroom", plan: "bedroom", art: "bed", lamp: "table" },
+  ];
+  if (live) ["light.living_room", "switch.kitchen", "light.bedroom"].forEach((id, i) => {
+    rooms[i].light = id;
+    rooms[i].climate = `climate.${id.split(".")[1]}`;
+  });
+
+  const card = document.createElement("wall-dashboard-card");
+  window.calls = [];
+  const push = () => (card.hass = { states, locale: { language: "en", time_format: "12" }, callService });
+  async function callService(domain, service, data) {
+    window.calls.push({ domain, service, data });
+    await new Promise((r) => setTimeout(r, 120));
+    for (const id of [data.entity_id].flat()) {
+      const s = states[id];
+      const next = service === "set_temperature"
+        ? { ...s, attributes: { ...s.attributes, temperature: data.temperature } }
+        : { ...s, state: service === "turn_off" || s.state === "on" ? "off" : "on" };
+      states = { ...states, [id]: next };
+    }
+    push();
+  }
+  window.moreInfo = [];
+  addEventListener("hass-more-info", (e) => window.moreInfo.push(e.detail.entityId));
+  if (q.get("theme")) localStorage.setItem("wall-dashboard-theme", q.get("theme"));
+  card.setConfig({ type: "custom:wall-dashboard-card", rooms, idle_minutes: q.get("idle") ?? 5 });
+  push();
+  document.body.append(card);
+</script>

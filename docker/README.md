@@ -4629,6 +4629,62 @@ navbar card, and it needed the card-mod custom card to load. Without it the them
 variables and needs nothing installed. It asks for the Poppins font, which is not bundled, so text
 falls back to the default font.
 
+### Wall dashboard
+
+An illustrated, full-page dashboard for a portrait wall screen, at
+`http://<ha-host>:8123/wall-dashboard/wall` (**Wall** in the sidebar). It has four themes (the ☰ button
+by the date; each browser remembers its own) and shows a painting from The Met after 5 idle minutes.
+Paintings load from the museum's site, so they need internet.
+
+Inspiration: [Idiot’s dream came true : r/homeassistant](https://www.reddit.com/r/homeassistant/comments/1ypqe6w/idiots_dream_came_true/)
+
+| Path under `homeassistant/` | What it is |
+|-|-|
+| `dashboards/wall.yaml` | Rooms, entities, starting theme, idle minutes |
+| `www/wall-dashboard/` | The card: plain JavaScript, no build step |
+| `dev/index.html` | Preview with fake data, no Home Assistant needed |
+
+Both folders are mounted read-only. Home Assistant finds them through this block, which has to be
+added to `~/docker-volumes/homeassistant/config/configuration.yaml` once per host (with `sudo` on the
+server), followed by `up -d homeassistant`. On the Mac, pass `HA_NETWORK_MODE=bridge` as usual.
+
+```yaml
+lovelace:
+  resource_mode: yaml
+  resources:
+    - url: /local/wall-dashboard/wall-dashboard-card.js?v=1
+      type: module
+  dashboards:
+    wall-dashboard:
+      mode: yaml
+      filename: dashboards/wall.yaml
+      title: Wall
+      icon: mdi:view-dashboard
+      show_in_sidebar: true
+```
+
+`resource_mode: yaml` moves card resources from the UI to this file, so any other custom card (from
+HACS, for example, including Kiosk Mode below) needs its own line under `resources:`.
+
+- **Make a room live:** rooms without entities run on demo data and say "Demo". Add `light:` or
+  `climate:` to the room in `wall.yaml`, then **⋮ > Refresh** on the dashboard.
+- **Change the card:** browsers cache it for a month. After editing anything in
+  `www/wall-dashboard/`, raise `?v=` in `configuration.yaml` and restart Home Assistant.
+- Files in `www/` can be read without signing in, so keep secrets and personal details out of them.
+
+Preview changes without Home Assistant, then open http://localhost:8129/dev/ (the options are listed
+at the top of `dev/index.html`):
+
+```bash
+python3 -m http.server 8129 --bind 127.0.0.1 --directory docker/homeassistant
+```
+
+Check `configuration.yaml` before a restart:
+
+```bash
+docker exec homeassistant python3 -m homeassistant --script check_config -c /config
+```
+
 ### Kiosk mode
 
 1. Install HACS. Your setup runs Home Assistant in Docker, so you don't get the add-on store. Install
