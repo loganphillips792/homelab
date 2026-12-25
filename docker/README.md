@@ -71,6 +71,7 @@
   - [Backrest](#backrest)
   - [Immich](#immich)
   - [Tube Archivist](#tube-archivist)
+  - [Dotnet App](#dotnet-app)
 - [DNS Process Explained](#dns-process-explained)
 - [TODO](#todo)
 - [Grafana Queries](#grafana-queries)
@@ -5167,6 +5168,47 @@ done | sort -rn
 ```
 
 
+## Dotnet App
+
+A Todo web API with a simple web page, built with ASP.NET Core, in `docker/dotnet-app/`. To start it, run this from that folder:
+
+```bash
+docker compose up -d --build
+```
+
+It's also in `compose.all.yml`, so it starts with the full stack.
+
+**To rebuild after changing the code** (including the files in `wwwroot/`), run this from the repo root. It also starts the app if it isn't running:
+
+```bash
+docker compose -f docker/compose.all.yml up -d --build dotnet-app
+```
+
+Use one way or the other: both create a container named `helloworld`, so run `docker compose down` in `docker/dotnet-app/` before switching to the full stack.
+
+Then open http://localhost:8098 for the to-do page (the API is at `/api/todoitems`).
+
+To use the API from the command line (replace the `1` with the to-do's id, which the list command shows):
+
+```bash
+# add a to-do
+curl -X POST http://localhost:8098/api/todoitems -H 'Content-Type: application/json' -d '{"name":"walk dog","isComplete":false}'
+
+# list all to-dos
+curl http://localhost:8098/api/todoitems
+
+# get one to-do
+curl http://localhost:8098/api/todoitems/1
+
+# update a to-do (the id in the URL and the body must match)
+curl -X PUT http://localhost:8098/api/todoitems/1 -H 'Content-Type: application/json' -d '{"id":1,"name":"feed fish","isComplete":true}'
+
+# delete a to-do
+curl -X DELETE http://localhost:8098/api/todoitems/1
+```
+
+Update and delete print nothing when they work.
+
 # DNS Process Explained
 
 1. Set Wifi DNS on mac to IP address of Mac (ipconfig getifaddr en0)
@@ -5358,6 +5400,7 @@ These services bake their public URL into the frontend at startup — they only 
 | zigbee2mqtt | http://localhost:8095 | http://zigbee2mqtt.homelab | N/A |
 | penpot-mailcatch | http://localhost:1080 | N/A (no Caddy block) | N/A |
 | matomo | http://localhost:8093 | N/A (no Caddy block) | set on first run; DB pass changeMe |
+| dotnet-app | http://localhost:8098 (API: /api/todoitems) | N/A (no Caddy block) | N/A |
 | alloy | http://localhost:12345 | N/A (no Caddy block) | N/A |
 
 ## Backing / infrastructure services

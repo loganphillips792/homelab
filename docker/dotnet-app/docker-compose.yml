@@ -1,0 +1,7 @@
+services:
+  dotnet-app:
+    build: .
+    container_name: helloworld
+    ports:
+      - "8098:8080" # 8080 on the host is drawio's
+    restart: unless-stopped
