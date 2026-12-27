@@ -4734,6 +4734,18 @@ docker compose -f docker/compose.all.yml up -d hermes-agent
 
 The dashboard is available at http://hermes.homelab (Caddy → `hermes:9119`) and http://localhost:9119 on the Docker VM. Host port `9119` is published; the OpenAI-compatible API on port `8642` is not enabled or published.
 
+To change the login, edit `HERMES_DASHBOARD_PASSWORD` and `HERMES_DASHBOARD_SECRET` in `docker/.env` on the server. You can generate the secret with:
+
+```bash
+openssl rand -hex 32
+```
+
+Then recreate the container to apply the changes:
+
+```bash
+docker compose -f docker/compose.all.yml up -d hermes-agent
+```
+
 Operation notes:
 
 - The container drops to UID 10000. If logs show "Permission denied" on the data directory, set `PUID`/`PGID` to the host owner or run `sudo chown -R 10000:10000 ~/docker-volumes/hermes-agent`.
