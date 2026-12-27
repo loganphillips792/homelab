@@ -4815,7 +4815,7 @@ Choose a model that supports tool calling, because Hermes relies on it. You can 
 2. With the iPhone on your home Wi-Fi, open the address of the machine running Hermes in Safari and check that the sign-in page loads:
 
    - Server: `http://192.168.1.150:9119`
-   - Mac (Docker Desktop): `http://192.168.1.199:9119`. If it doesn't load, check the macOS firewall. The address can change if the router assigns a new one.
+   - Mac (Docker Desktop): `http://192.168.1.199:9119`. If it doesn't load, check the macOS firewall. The address can change if the router assigns a new one, so see [Find the Mac's IP address](#find-the-macs-ip-address).
 
 3. Install [Hermex](https://apps.apple.com/app/hermex/id6767006319), tap **Add your server**, and enter the same address.
 
@@ -4829,6 +4829,16 @@ Things to know:
 - **Running on the Mac:** Hermex only works while the Mac is awake and Docker Desktop is running. That's fine for trying it out, but the server is a better permanent home.
 
 To move Hermes from the Mac to the server, stop it on the Mac, copy `~/docker-volumes/hermes-agent` to the same place on the server, and add the OpenRouter key and dashboard login to the server's `docker/.env`. That keeps the model choice, sessions and memories. Don't leave both copies running on the same data.
+
+#### Find the Mac's IP address
+
+```bash
+ipconfig getifaddr en0
+```
+
+`en0` is usually Wi-Fi. If it prints nothing, the Mac may be connected another way, such as Ethernet, so try `en1`. You can also find it in **System Settings > Wi-Fi > Details** (next to the connected network), listed as **IP address**.
+
+To stop the address from changing, reserve it for the Mac in the router's DHCP settings. Also set **Private Wi-Fi address** to **Fixed** or **Off** for the home network on the Mac, because a rotating address can break the reservation.
 
 
 ## ArchiveBox
