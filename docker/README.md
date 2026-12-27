@@ -223,7 +223,14 @@
 
             Note the quotes change from single to double on the `sed` so `$VM_IP` expands.
             - If these records are updated after the docker containers are already running, run `docker compose restart pihole` to restart pihole and apply the DNS changes
-        6. Add .env file for live-auction (optional)
+        6. Create `docker/.env` from the template. It's gitignored, so a fresh clone doesn't have one:
+
+            ```bash
+            cp docker/.env.example docker/.env
+            ```
+
+            Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which ones need a key from `openssl rand -hex 32`.
+        7. Add .env file for live-auction (optional)
 
     5. `sudo apt install vim`
 
@@ -1529,7 +1536,17 @@ The long version is in [DNS Process Explained](#dns-process-explained).
     > restart afterwards. Or wrap the pull in `git stash` / `git stash pop` the same way
     > [Deploying](#deploying) does.
 
-5. **Point each device's DNS at the Mac** (or set it once in the router's DHCP settings so every
+5. **Create `docker/.env`** from the template, if you don't have one yet. It's gitignored, so a
+   fresh clone doesn't include it (`-n` keeps an existing file):
+
+    ```bash
+    cp -n docker/.env.example docker/.env
+    ```
+
+    Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which
+    ones need a key from `openssl rand -hex 32`.
+
+6. **Point each device's DNS at the Mac** (or set it once in the router's DHCP settings so every
    device gets it). Don't add a public resolver as a second entry, see
    [Pointing a device at Pi-hole for DNS](#pointing-a-device-at-pi-hole-for-dns) for why.
 
@@ -1845,7 +1862,8 @@ public URL in at startup, also add it to
 
 ### 6. Secrets
 
-Shared variables live in `docker/.env`. Services with their own use `docker/<name>/.env` (wired up
+Shared variables live in `docker/.env`, which is gitignored: add the real value there (on the Mac and
+the server) and a placeholder to `docker/.env.example`, which is committed. Services with their own use `docker/<name>/.env` (wired up
 via `env_file:` in the include) or `<name>/docker-compose.env`. Naming an `env_file` **replaces** the
 default `.env` lookup, so a service that also needs `${TZ}` has to list both files — see the
 navidrome entry in `compose.all.yml` for the worked example.
@@ -2131,7 +2149,7 @@ docker compose -f docker/compose.all.yml up -d jellyfin
 docker compose -f docker/compose.all.yml config jellyfin | grep source   # confirm the new paths
 ```
 
-- `docker/.env` is committed and shared by the Mac and the VM. Only commit a change when you are moving the **VM** paths (e.g. the SSD is now mounted somewhere other than `/mnt/ssd`). If you edit it on the Mac to use `/Volumes/SSD/...`, don't commit it: once the VM runs `git pull`, Jellyfin there would mount empty dirs. Undo the Mac edit with `git checkout docker/.env` when you're done.
+- `docker/.env` is gitignored, so the Mac and the VM each have their own copy and can use different paths. An edit on one never reaches the other through `git pull`. The defaults in `docker/.env.example` are the VM paths.
 - Shell variables beat `.env`. If `JELLYFIN_*_DIR` is exported in your shell (check with `env | grep JELLYFIN`), your `.env` edit is silently ignored.
 
 
@@ -3319,9 +3337,8 @@ Copy the key when it's shown; the console won't display it again.
 
 **2. Put it in `docker/.env` on the server**
 
-`docker/.env` is git-tracked, but only with the placeholder `TS_AUTHKEY=changeMe` — the real
-key lives on the server copy and is never committed. So edit it in place there rather than
-committing and pulling:
+`docker/.env` is gitignored; only `docker/.env.example`, with the placeholder `TS_AUTHKEY=changeMe`,
+is committed. The real key lives on the server copy, so edit it in place there:
 
 ```bash
 ssh logan@<server>
