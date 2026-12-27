@@ -4753,6 +4753,50 @@ Operation notes:
 - Follow logs: `docker compose -f docker/compose.all.yml logs -f hermes-agent`.
 - Switch provider/model (e.g. to OpenRouter): `docker exec -it hermes hermes model`. A newly added key in `docker/.env` only reaches the container after it is recreated with `docker compose -f docker/compose.all.yml up -d hermes-agent`.
 
+### Use OpenRouter with Hermes
+
+1. Create a key at [openrouter.ai/keys](https://openrouter.ai/keys) and add some credit. Set a spending limit on the key too, since an agent can use a lot of tokens.
+
+2. In `docker/.env` on the server, fill in the empty line:
+
+   ```bash
+   OPENROUTER_API_KEY=<your key>
+   ```
+
+   Don't commit this one: the repo is public, and a leaked key can be used to spend your credit.
+
+3. From the repo root on the server, recreate the container so it picks up the key:
+
+   ```bash
+   docker compose -f docker/compose.all.yml up -d hermes-agent
+   ```
+
+4. Choose OpenRouter as the provider, then pick a model:
+
+   ```bash
+   docker exec -it hermes hermes model
+   ```
+
+   If you've never run the setup wizard, run this instead and choose OpenRouter there:
+
+   ```bash
+   docker compose -f docker/compose.all.yml run --rm -it hermes-agent setup
+   ```
+
+5. Restart Hermes so the gateway uses the new setting:
+
+   ```bash
+   docker restart hermes
+   ```
+
+6. Check the result:
+
+   ```bash
+   docker exec hermes hermes status --full
+   ```
+
+Choose a model that supports tool calling, because Hermes relies on it. You can leave `ANTHROPIC_API_KEY` in place, since the provider you pick in step 4 decides what the main model uses.
+
 
 ## ArchiveBox
 
