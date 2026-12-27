@@ -4749,6 +4749,7 @@ docker compose -f docker/compose.all.yml up -d hermes-agent
 Operation notes:
 
 - The container drops to UID 10000. If logs show "Permission denied" on the data directory, set `PUID`/`PGID` to the host owner or run `sudo chown -R 10000:10000 ~/docker-volumes/hermes-agent`.
+- Check version: `docker exec hermes hermes --version`
 - Check status: `docker exec hermes hermes status --full` (reports `Manager: s6 (container supervisor)`).
 - Follow logs: `docker compose -f docker/compose.all.yml logs -f hermes-agent`.
 - Switch provider/model (e.g. to OpenRouter): `docker exec -it hermes hermes model`. A newly added key in `docker/.env` only reaches the container after it is recreated with `docker compose -f docker/compose.all.yml up -d hermes-agent`.
@@ -4796,6 +4797,38 @@ Operation notes:
    ```
 
 Choose a model that supports tool calling, because Hermes relies on it. You can leave `ANTHROPIC_API_KEY` in place, since the provider you pick in step 4 decides what the main model uses.
+
+### Use Hermes from an iPhone (Hermex)
+
+[Hermex](https://github.com/uzairansaruzi/hermex) is a free iOS app that connects directly to the Hermes dashboard on port `9119`. It needs iOS 18 or later.
+
+1. Update and start Hermes. Hermex needs Hermes 0.21.3 or later, and some features need 0.22.3.
+
+   ```bash
+   docker compose -f docker/compose.all.yml pull hermes-agent
+   ```
+
+   ```bash
+   docker compose -f docker/compose.all.yml up -d hermes-agent
+   ```
+
+2. With the iPhone on your home Wi-Fi, open the address of the machine running Hermes in Safari and check that the sign-in page loads:
+
+   - Server: `http://192.168.1.150:9119`
+   - Mac (Docker Desktop): `http://192.168.1.199:9119`. If it doesn't load, check the macOS firewall. The address can change if the router assigns a new one.
+
+3. Install [Hermex](https://apps.apple.com/app/hermex/id6767006319), tap **Add your server**, and enter the same address.
+
+4. Sign in with `HERMES_DASHBOARD_USER` and `HERMES_DASHBOARD_PASSWORD` from `docker/.env`.
+
+Things to know:
+
+- **Away from home:** use Tailscale, and don't forward the port on your router. The compose file only advertises `10.0.0.0/24`, so `192.168.1.150` isn't reachable remotely until you add `192.168.1.0/24` and approve it in the Tailscale admin console.
+- **Same capabilities as the CLI:** Hermex is only a client, so tools run in the `hermes` container. They can only see what's in that container, not the rest of the host. The advice not to use a separate container is about Hermes-webUI, which runs tools in its own container.
+- **Dashboard deprecation:** Hermex's [setup guide](https://hermexapp.com/setup) says Hermes has deprecated the dashboard in favor of a newer "Webapp" on port 9120. It also says to keep a working dashboard, so only switch if the dashboard fails.
+- **Running on the Mac:** Hermex only works while the Mac is awake and Docker Desktop is running. That's fine for trying it out, but the server is a better permanent home.
+
+To move Hermes from the Mac to the server, stop it on the Mac, copy `~/docker-volumes/hermes-agent` to the same place on the server, and add the OpenRouter key and dashboard login to the server's `docker/.env`. That keeps the model choice, sessions and memories. Don't leave both copies running on the same data.
 
 
 ## ArchiveBox
