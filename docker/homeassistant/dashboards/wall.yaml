@@ -1,0 +1,27 @@
+# The "Wall" dashboard. Rooms run on demo data until they are given entities, for example:
+#   light: light.living_room
+#   climate: climate.living_room
+# After editing, use Refresh in the dashboard's three-dot menu.
+views:
+  - title: Wall
+    path: wall
+    type: panel
+    cards:
+      - type: custom:wall-dashboard-card
+        theme: stamps # stamps | atomic | cozy | maison. The menu's choice in each browser wins over this.
+        idle_minutes: 5 # minutes without a touch before a painting shows, 0 to turn it off
+        # title: Our House # replaces each theme's own nameplate
+        weather: weather.forecast_home
+        rooms: # art: sofa | stove | bed, lamp: floor | pendant | table, plan: living | kitchen | bedroom
+          - name: Living Room
+            plan: living
+            art: sofa
+            lamp: floor
+          - name: Kitchen
+            plan: kitchen
+            art: stove
+            lamp: pendant
+          - name: Bedroom
+            plan: bedroom
+            art: bed
+            lamp: table

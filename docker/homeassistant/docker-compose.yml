@@ -66,6 +66,10 @@ services:
       # The Rounded-Bubble theme, kept in the repo and layered over the data dir read-only.
       # The generated configuration.yaml already loads /config/themes, so no config edit.
       - ./themes:/config/themes:ro
+      # The Wall dashboard: its card (served at /local/wall-dashboard/) and its room list.
+      # Loaded by the lovelace: block in configuration.yaml -- see "Wall dashboard" in docker/README.md.
+      - ./www:/config/www:ro
+      - ./dashboards:/config/dashboards:ro
 
   mosquitto:
     image: eclipse-mosquitto:2
