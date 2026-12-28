@@ -227,6 +227,10 @@
         icon: stirling-pdf
         href: http://stirling.homelab
         description: PDF toolbox (merge, split, OCR, convert)
+    - openGym:
+        icon: mdi-dumbbell
+        href: http://opengym.homelab
+        description: Workout tracker
     - ArchiveBox:
         icon: archivebox
         href: http://archivebox.homelab

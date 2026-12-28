@@ -71,6 +71,7 @@
   - [Backrest](#backrest)
   - [Immich](#immich)
   - [Tube Archivist](#tube-archivist)
+  - [openGym](#opengym)
   - [Dotnet App](#dotnet-app)
 - [DNS Process Explained](#dns-process-explained)
 - [TODO](#todo)
@@ -223,7 +224,14 @@
 
             Note the quotes change from single to double on the `sed` so `$VM_IP` expands.
             - If these records are updated after the docker containers are already running, run `docker compose restart pihole` to restart pihole and apply the DNS changes
-        6. Add .env file for live-auction (optional)
+        6. Create `docker/.env` from the template. It's gitignored, so a fresh clone doesn't have one:
+
+            ```bash
+            cp docker/.env.example docker/.env
+            ```
+
+            Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which ones need a key from `openssl rand -hex 32`.
+        7. Add .env file for live-auction (optional)
 
     5. `sudo apt install vim`
 
@@ -1529,7 +1537,17 @@ The long version is in [DNS Process Explained](#dns-process-explained).
     > restart afterwards. Or wrap the pull in `git stash` / `git stash pop` the same way
     > [Deploying](#deploying) does.
 
-5. **Point each device's DNS at the Mac** (or set it once in the router's DHCP settings so every
+5. **Create `docker/.env`** from the template, if you don't have one yet. It's gitignored, so a
+   fresh clone doesn't include it (`-n` keeps an existing file):
+
+    ```bash
+    cp -n docker/.env.example docker/.env
+    ```
+
+    Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which
+    ones need a key from `openssl rand -hex 32`.
+
+6. **Point each device's DNS at the Mac** (or set it once in the router's DHCP settings so every
    device gets it). Don't add a public resolver as a second entry, see
    [Pointing a device at Pi-hole for DNS](#pointing-a-device-at-pi-hole-for-dns) for why.
 
@@ -1845,7 +1863,8 @@ public URL in at startup, also add it to
 
 ### 6. Secrets
 
-Shared variables live in `docker/.env`. Services with their own use `docker/<name>/.env` (wired up
+Shared variables live in `docker/.env`, which is gitignored: add the real value there (on the Mac and
+the server) and a placeholder to `docker/.env.example`, which is committed. Services with their own use `docker/<name>/.env` (wired up
 via `env_file:` in the include) or `<name>/docker-compose.env`. Naming an `env_file` **replaces** the
 default `.env` lookup, so a service that also needs `${TZ}` has to list both files — see the
 navidrome entry in `compose.all.yml` for the worked example.
@@ -2131,7 +2150,7 @@ docker compose -f docker/compose.all.yml up -d jellyfin
 docker compose -f docker/compose.all.yml config jellyfin | grep source   # confirm the new paths
 ```
 
-- `docker/.env` is committed and shared by the Mac and the VM. Only commit a change when you are moving the **VM** paths (e.g. the SSD is now mounted somewhere other than `/mnt/ssd`). If you edit it on the Mac to use `/Volumes/SSD/...`, don't commit it: once the VM runs `git pull`, Jellyfin there would mount empty dirs. Undo the Mac edit with `git checkout docker/.env` when you're done.
+- `docker/.env` is gitignored, so the Mac and the VM each have their own copy and can use different paths. An edit on one never reaches the other through `git pull`. The defaults in `docker/.env.example` are the VM paths.
 - Shell variables beat `.env`. If `JELLYFIN_*_DIR` is exported in your shell (check with `env | grep JELLYFIN`), your `.env` edit is silently ignored.
 
 
@@ -3319,9 +3338,8 @@ Copy the key when it's shown; the console won't display it again.
 
 **2. Put it in `docker/.env` on the server**
 
-`docker/.env` is git-tracked, but only with the placeholder `TS_AUTHKEY=changeMe` — the real
-key lives on the server copy and is never committed. So edit it in place there rather than
-committing and pulling:
+`docker/.env` is gitignored; only `docker/.env.example`, with the placeholder `TS_AUTHKEY=changeMe`,
+is committed. The real key lives on the server copy, so edit it in place there:
 
 ```bash
 ssh logan@<server>
@@ -4790,12 +4808,113 @@ docker compose -f docker/compose.all.yml up -d hermes-agent
 
 The dashboard is available at http://hermes.homelab (Caddy → `hermes:9119`) and http://localhost:9119 on the Docker VM. Host port `9119` is published; the OpenAI-compatible API on port `8642` is not enabled or published.
 
+To change the login, edit `HERMES_DASHBOARD_PASSWORD` and `HERMES_DASHBOARD_SECRET` in `docker/.env` on the server. You can generate the secret with:
+
+```bash
+openssl rand -hex 32
+```
+
+Then recreate the container to apply the changes:
+
+```bash
+docker compose -f docker/compose.all.yml up -d hermes-agent
+```
+
 Operation notes:
 
 - The container drops to UID 10000. If logs show "Permission denied" on the data directory, set `PUID`/`PGID` to the host owner or run `sudo chown -R 10000:10000 ~/docker-volumes/hermes-agent`.
+- Check version: `docker exec hermes hermes version` (or `docker exec hermes hermes --version`)
+- List all sessions: `docker exec hermes hermes sessions list`
+- Browse sessions (interactive picker): `docker exec -it hermes hermes sessions browse`
 - Check status: `docker exec hermes hermes status --full` (reports `Manager: s6 (container supervisor)`).
 - Follow logs: `docker compose -f docker/compose.all.yml logs -f hermes-agent`.
 - Switch provider/model (e.g. to OpenRouter): `docker exec -it hermes hermes model`. A newly added key in `docker/.env` only reaches the container after it is recreated with `docker compose -f docker/compose.all.yml up -d hermes-agent`.
+
+### Use OpenRouter with Hermes
+
+1. Create a key at [openrouter.ai/keys](https://openrouter.ai/keys) and add some credit. Set a spending limit on the key too, since an agent can use a lot of tokens.
+
+2. In `docker/.env` on the server, fill in the empty line:
+
+   ```bash
+   OPENROUTER_API_KEY=<your key>
+   ```
+
+   Don't commit this one: the repo is public, and a leaked key can be used to spend your credit.
+
+3. From the repo root on the server, recreate the container so it picks up the key:
+
+   ```bash
+   docker compose -f docker/compose.all.yml up -d hermes-agent
+   ```
+
+4. Choose OpenRouter as the provider, then pick a model:
+
+   ```bash
+   docker exec -it hermes hermes model
+   ```
+
+   If you've never run the setup wizard, run this instead and choose OpenRouter there:
+
+   ```bash
+   docker compose -f docker/compose.all.yml run --rm -it hermes-agent setup
+   ```
+
+5. Restart Hermes so the gateway uses the new setting:
+
+   ```bash
+   docker restart hermes
+   ```
+
+6. Check the result:
+
+   ```bash
+   docker exec hermes hermes status --full
+   ```
+
+Choose a model that supports tool calling, because Hermes relies on it. You can leave `ANTHROPIC_API_KEY` in place, since the provider you pick in step 4 decides what the main model uses.
+
+### Use Hermes from an iPhone (Hermex)
+
+[Hermex](https://github.com/uzairansaruzi/hermex) is a free iOS app that connects directly to the Hermes dashboard on port `9119`. It needs iOS 18 or later.
+
+1. Update and start Hermes. Hermex needs Hermes 0.21.3 or later, and some features need 0.22.3.
+
+   ```bash
+   docker compose -f docker/compose.all.yml pull hermes-agent
+   ```
+
+   ```bash
+   docker compose -f docker/compose.all.yml up -d hermes-agent
+   ```
+
+2. With the iPhone on your home Wi-Fi, open the address of the machine running Hermes in Safari and check that the sign-in page loads:
+
+   - Server: `http://192.168.1.150:9119`
+   - Mac (Docker Desktop): `http://192.168.1.199:9119`. If it doesn't load, check the macOS firewall. The address can change if the router assigns a new one, so see [Find the Mac's IP address](#find-the-macs-ip-address).
+
+3. Install [Hermex](https://apps.apple.com/app/hermex/id6767006319), tap **Add your server**, and enter the same address.
+
+4. Sign in with `HERMES_DASHBOARD_USER` and `HERMES_DASHBOARD_PASSWORD` from `docker/.env`.
+
+Things to know:
+
+- **Away from home:** use Tailscale, and don't forward the port on your router. The compose file only advertises `10.0.0.0/24`, so `192.168.1.150` isn't reachable remotely until you add `192.168.1.0/24` and approve it in the Tailscale admin console.
+- **Same capabilities as the CLI:** Hermex is only a client, so tools run in the `hermes` container. They can only see what's in that container, not the rest of the host. The advice not to use a separate container is about Hermes-webUI, which runs tools in its own container.
+- **Dashboard deprecation:** Hermex's [setup guide](https://hermexapp.com/setup) says Hermes has deprecated the dashboard in favor of a newer "Webapp" on port 9120. It also says to keep a working dashboard, so only switch if the dashboard fails.
+- **Running on the Mac:** Hermex only works while the Mac is awake and Docker Desktop is running. That's fine for trying it out, but the server is a better permanent home.
+
+To move Hermes from the Mac to the server, stop it on the Mac, copy `~/docker-volumes/hermes-agent` to the same place on the server, and add the OpenRouter key and dashboard login to the server's `docker/.env`. That keeps the model choice, sessions and memories. Don't leave both copies running on the same data.
+
+#### Find the Mac's IP address
+
+```bash
+ipconfig getifaddr en0
+```
+
+`en0` is usually Wi-Fi. If it prints nothing, the Mac may be connected another way, such as Ethernet, so try `en1`. You can also find it in **System Settings > Wi-Fi > Details** (next to the connected network), listed as **IP address**.
+
+To stop the address from changing, reserve it for the Mac in the router's DHCP settings. Also set **Private Wi-Fi address** to **Fixed** or **Off** for the home network on the Mac, because a rotating address can break the reservation.
 
 
 ## ArchiveBox
@@ -5224,6 +5343,42 @@ done | sort -rn
 ```
 
 
+## openGym
+
+[openGym](https://github.com/DuarteSantos8/openGym) is a workout tracker: weekly plan, routines, progression and stats. It runs as three services defined in `opengym/docker-compose.yml`: `opengym-web` (nginx, serves the app), `opengym-api` (stores everything as JSON files, no database) and `opengym-mcp` (lets AI assistants use it). Caddy proxies http://opengym.homelab → `opengym-web:80`.
+
+To start it along with Arcane and the observability stack (Prometheus, Loki, Alloy, Grafana, cAdvisor):
+
+```bash
+docker compose -f docker/compose.all.yml up -d opengym-web opengym-mcp arcane prometheus loki alloy grafana cadvisor
+```
+
+`opengym-api` starts automatically with `opengym-web`.
+
+First time on the server? Pull the repo there first, and also recreate pihole, caddy, gatus and homepage so they pick up the new config: see [Deploy and verify](#7-deploy-and-verify).
+
+**First run:** open http://opengym.homelab and create your profile with a password (10+ characters). The first profile becomes the admin, so do this before sharing the address. Don't pick **Continue without account**: guest data stays in that browser and never reaches the server.
+
+**Passwords instead of passkeys:** browsers only allow passkeys over HTTPS or `http://localhost`, and Caddy serves `.homelab` over plain HTTP, so `PASSWORD_LOGIN=1` is set. Push notifications and keeping the screen awake also need HTTPS. To get them, put an HTTPS address in front (for example Tailscale Serve) and set `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` to match it. Changing `RP_ID` later invalidates any passkeys already created.
+
+**Phone app:** in the browser, go to Settings → Account → **Pair the mobile app**, then enter `http://opengym.homelab` (including the `http://`) and the code in the app.
+
+**MCP (AI assistants):** the server is at http://opengym.homelab/mcp. In openGym, go to Settings → Integrations → API tokens → **New token**, tick what the assistant may see (and **Change directly** only where it should be able to write), and copy the token, which is shown once. Then add it to Claude Code:
+
+```bash
+claude mcp add --transport http opengym http://opengym.homelab/mcp --header "Authorization: Bearer ogt_YOUR_TOKEN"
+```
+
+This only works from devices that can reach `opengym.homelab`. Connectors in the Claude and ChatGPT web and phone apps call from the internet, so they need a public HTTPS address. Revoke a token on the same settings page.
+
+**Time zone:** the MCP server uses `TZ` from `docker/.env` to decide what "today" is. With the default `Etc/UTC`, anything an assistant logs in the evening gets tomorrow's date. Set your own zone, such as `TZ=America/New_York`, then rerun the start command. Other services share this setting and switch the next time they're recreated.
+
+**Data:** everything is in `~/docker-volumes/opengym/data`, including the session signing key. Check the API is reachable through nginx with:
+
+```bash
+curl http://localhost:8099/api/health   # {"ok":true,...}
+```
+
 ## Dotnet App
 
 A Todo web API with a simple web page, built with ASP.NET Core, in `docker/dotnet-app/`. To start it, run this from that folder:
@@ -5393,6 +5548,7 @@ These services bake their public URL into the frontend at startup — they only 
 | archivebox | `BASE_URL` | `archivebox/docker-compose.yml` | `http://archivebox.localhost:8010` | `http://archivebox.homelab` |
 | forgejo | `FORGEJO_ROOT_URL` | env override at run time | `http://localhost:3014/` | `http://forgejo.homelab/` (unset = default) |
 | paperless-ngx | `PAPERLESS_URL` | env override at run time | `http://localhost:8001` | `http://paperless.homelab` (unset = default) |
+| opengym | `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` | env override at run time | `http://localhost:8099` and `localhost` | `http://opengym.homelab` and `opengym.homelab` (unset = default) |
 
 ## Applications
 
@@ -5436,6 +5592,7 @@ These services bake their public URL into the frontend at startup — they only 
 | backrest | http://localhost:9898 | http://backrest.homelab | set on first run |
 | paperless-ngx | http://localhost:8001 | http://paperless.homelab | admin / changeMe |
 | stirling-pdf | http://localhost:8097 | http://stirling.homelab | admin / stirling |
+| opengym | http://localhost:8099 | http://opengym.homelab | set on first run (first profile is admin) |
 | tubearchivist | http://localhost:8000 | http://tubearchivist.homelab | tubearchivist / changeMe |
 | pinchflat | http://localhost:8945 | http://pinchflat.homelab | N/A |
 | immich | http://localhost:2283 | http://immich.homelab | set on first run |
@@ -5478,6 +5635,8 @@ No web UI; listed for completeness.
 | paperless-ngx-broker (redis) | N/A | N/A | N/A |
 | immich postgres | N/A | N/A | postgres / postgres |
 | planka-postgres | N/A | N/A | postgres (trust auth, no password) |
+| opengym-api | N/A | N/A | N/A |
+| opengym-mcp | N/A | http://opengym.homelab/mcp | API token from openGym Settings |
 | immich-redis | N/A | N/A | N/A |
 | immich-machine-learning | N/A | N/A | N/A |
 | matomo-db (mariadb) | N/A | N/A | root pass: changeMe |
