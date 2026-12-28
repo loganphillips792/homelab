@@ -71,6 +71,7 @@
   - [Backrest](#backrest)
   - [Immich](#immich)
   - [Tube Archivist](#tube-archivist)
+  - [openGym](#opengym)
   - [Dotnet App](#dotnet-app)
 - [DNS Process Explained](#dns-process-explained)
 - [TODO](#todo)
@@ -5286,6 +5287,26 @@ done | sort -rn
 ```
 
 
+## openGym
+
+[openGym](https://github.com/DuarteSantos8/openGym) is a workout tracker: weekly plan, routines, progression and stats. It runs as two services defined in `opengym/docker-compose.yml`: `opengym-web` (nginx, serves the app) and `opengym-api` (stores everything as JSON files, no database). Caddy proxies http://opengym.homelab → `opengym-web:80`.
+
+```bash
+docker compose -f docker/compose.all.yml up -d opengym-web
+```
+
+**First run:** open http://opengym.homelab and create your profile with a password (10+ characters). The first profile becomes the admin, so do this before sharing the address. Don't pick **Continue without account**: guest data stays in that browser and never reaches the server.
+
+**Passwords instead of passkeys:** browsers only allow passkeys over HTTPS or `http://localhost`, and Caddy serves `.homelab` over plain HTTP, so `PASSWORD_LOGIN=1` is set. Push notifications and keeping the screen awake also need HTTPS. To get them, put an HTTPS address in front (for example Tailscale Serve) and set `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` to match it. Changing `RP_ID` later invalidates any passkeys already created.
+
+**Phone app:** in the browser, go to Settings → Account → **Pair the mobile app**, then enter `http://opengym.homelab` (including the `http://`) and the code in the app.
+
+**Data:** everything is in `~/docker-volumes/opengym/data`, including the session signing key. Check the API is reachable through nginx with:
+
+```bash
+curl http://localhost:8099/api/health   # {"ok":true,...}
+```
+
 ## Dotnet App
 
 A Todo web API with a simple web page, built with ASP.NET Core, in `docker/dotnet-app/`. To start it, run this from that folder:
@@ -5455,6 +5476,7 @@ These services bake their public URL into the frontend at startup — they only 
 | archivebox | `BASE_URL` | `archivebox/docker-compose.yml` | `http://archivebox.localhost:8010` | `http://archivebox.homelab` |
 | forgejo | `FORGEJO_ROOT_URL` | env override at run time | `http://localhost:3014/` | `http://forgejo.homelab/` (unset = default) |
 | paperless-ngx | `PAPERLESS_URL` | env override at run time | `http://localhost:8001` | `http://paperless.homelab` (unset = default) |
+| opengym | `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` | env override at run time | `http://localhost:8099` and `localhost` | `http://opengym.homelab` and `opengym.homelab` (unset = default) |
 
 ## Applications
 
@@ -5498,6 +5520,7 @@ These services bake their public URL into the frontend at startup — they only 
 | backrest | http://localhost:9898 | http://backrest.homelab | set on first run |
 | paperless-ngx | http://localhost:8001 | http://paperless.homelab | admin / changeMe |
 | stirling-pdf | http://localhost:8097 | http://stirling.homelab | admin / stirling |
+| opengym | http://localhost:8099 | http://opengym.homelab | set on first run (first profile is admin) |
 | tubearchivist | http://localhost:8000 | http://tubearchivist.homelab | tubearchivist / changeMe |
 | pinchflat | http://localhost:8945 | http://pinchflat.homelab | N/A |
 | immich | http://localhost:2283 | http://immich.homelab | set on first run |
