@@ -5289,12 +5289,12 @@ done | sort -rn
 
 ## openGym
 
-[openGym](https://github.com/DuarteSantos8/openGym) is a workout tracker: weekly plan, routines, progression and stats. It runs as two services defined in `opengym/docker-compose.yml`: `opengym-web` (nginx, serves the app) and `opengym-api` (stores everything as JSON files, no database). Caddy proxies http://opengym.homelab → `opengym-web:80`.
+[openGym](https://github.com/DuarteSantos8/openGym) is a workout tracker: weekly plan, routines, progression and stats. It runs as three services defined in `opengym/docker-compose.yml`: `opengym-web` (nginx, serves the app), `opengym-api` (stores everything as JSON files, no database) and `opengym-mcp` (lets AI assistants use it). Caddy proxies http://opengym.homelab → `opengym-web:80`.
 
 To start it along with Arcane and the observability stack (Prometheus, Loki, Alloy, Grafana, cAdvisor):
 
 ```bash
-docker compose -f docker/compose.all.yml up -d opengym-web arcane prometheus loki alloy grafana cadvisor
+docker compose -f docker/compose.all.yml up -d opengym-web opengym-mcp arcane prometheus loki alloy grafana cadvisor
 ```
 
 `opengym-api` starts automatically with `opengym-web`.
@@ -5304,6 +5304,14 @@ docker compose -f docker/compose.all.yml up -d opengym-web arcane prometheus lok
 **Passwords instead of passkeys:** browsers only allow passkeys over HTTPS or `http://localhost`, and Caddy serves `.homelab` over plain HTTP, so `PASSWORD_LOGIN=1` is set. Push notifications and keeping the screen awake also need HTTPS. To get them, put an HTTPS address in front (for example Tailscale Serve) and set `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` to match it. Changing `RP_ID` later invalidates any passkeys already created.
 
 **Phone app:** in the browser, go to Settings → Account → **Pair the mobile app**, then enter `http://opengym.homelab` (including the `http://`) and the code in the app.
+
+**MCP (AI assistants):** the server is at http://opengym.homelab/mcp. In openGym, go to Settings → Integrations → API tokens → **New token**, tick what the assistant may see (and **Change directly** only where it should be able to write), and copy the token, which is shown once. Then add it to Claude Code:
+
+```bash
+claude mcp add --transport http opengym http://opengym.homelab/mcp --header "Authorization: Bearer ogt_YOUR_TOKEN"
+```
+
+This only works from devices that can reach `opengym.homelab`. Connectors in the Claude and ChatGPT web and phone apps call from the internet, so they need a public HTTPS address. Revoke a token on the same settings page.
 
 **Data:** everything is in `~/docker-volumes/opengym/data`, including the session signing key. Check the API is reachable through nginx with:
 
@@ -5568,6 +5576,7 @@ No web UI; listed for completeness.
 | immich postgres | N/A | N/A | postgres / postgres |
 | planka-postgres | N/A | N/A | postgres (trust auth, no password) |
 | opengym-api | N/A | N/A | N/A |
+| opengym-mcp | N/A | http://opengym.homelab/mcp | API token from openGym Settings |
 | immich-redis | N/A | N/A | N/A |
 | immich-machine-learning | N/A | N/A | N/A |
 | matomo-db (mariadb) | N/A | N/A | root pass: changeMe |

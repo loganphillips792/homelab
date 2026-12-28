@@ -1,16 +1,17 @@
 # openGym (self-hosted workout tracker) at http://opengym.homelab.
 #
-# Two containers: opengym-web (nginx: serves the frontend and proxies /api) and opengym-api
-# (Node, stores everything as JSON files -- no database). Upstream names them `web` and `api`;
-# they're prefixed here because every include shares one compose project. BACKEND tells nginx
-# the new name -- without it sign-in fails and the app only works as a guest.
+# Three containers: opengym-web (nginx: serves the frontend, proxies /api and /mcp), opengym-api
+# (Node, stores everything as JSON files -- no database) and opengym-mcp (lets AI assistants use
+# openGym). Upstream names them `web`, `api` and `mcp`; they're prefixed here because every
+# include shares one compose project. BACKEND and MCP_BACKEND tell nginx the new names --
+# without BACKEND, sign-in fails and the app only works as a guest.
 #
 # Sign-in: browsers only allow passkeys over HTTPS (or http://localhost), and Caddy serves
 # .homelab over plain HTTP, so PASSWORD_LOGIN is on. See "openGym" in README.md.
 #
 # main-network is declared in the root docker-compose.yml, not here -- like the other
 # per-service files in this repo, this only comes up via compose.all.yml:
-#   docker compose -f compose.all.yml up -d opengym-web
+#   docker compose -f compose.all.yml up -d opengym-web opengym-mcp
 # Docs: https://github.com/DuarteSantos8/openGym/blob/main/docs/SELF_HOSTING.md
 
 services:
@@ -24,7 +25,7 @@ services:
       # ORIGIN must match the address bar exactly or the API refuses sign-ins and saves, so
       # only one URL works at a time. To test over localhost instead:
       #   OPENGYM_ORIGIN=http://localhost:8099 OPENGYM_RP_ID=localhost \
-      #     docker compose -f compose.all.yml up -d opengym-api opengym-web
+      #     docker compose -f compose.all.yml up -d opengym-api opengym-web opengym-mcp
       - ORIGIN=${OPENGYM_ORIGIN:-http://opengym.homelab}
       - RP_ID=${OPENGYM_RP_ID:-opengym.homelab}
       - RP_NAME=openGym
@@ -35,6 +36,8 @@ services:
       # overwrites X-Forwarded-For. Behind Caddy all visitors still share one address, so
       # the per-address sign-in throttle applies to everyone together.
       - TRUST_PROXY=1
+      # Shows the /mcp address in Settings; the server itself is opengym-mcp below.
+      - MCP=on
     volumes:
       # Profiles, workouts, uploads and the session signing key. Runs as root, no chown needed.
       - ~/docker-volumes/opengym/data:/data
@@ -55,5 +58,25 @@ services:
       - NGINX_PORT=80
       - BACKEND=opengym-api
       - PORT=3000 # the API's port, not nginx's
+      - MCP_BACKEND=opengym-mcp
+      - MCP_PORT=3100
+    networks:
+      - main-network
+
+  # MCP server at http://opengym.homelab/mcp. Stores nothing: each request carries a token made
+  # in Settings, and it reads and writes through the API with that token. No host port needed
+  # (3100 is loki's anyway) -- opengym-web proxies /mcp here. Upstream puts this behind a compose
+  # profile; that's dropped so it starts with the rest of the stack.
+  opengym-mcp:
+    image: ghcr.io/duartesantos8/opengym-mcp:latest
+    container_name: opengym-mcp
+    restart: unless-stopped
+    depends_on:
+      - opengym-api
+    environment:
+      - MCP_PORT=3100
+      - OPENGYM_API_URL=http://opengym-api:3000
+      # Turns away browser pages from any other address. Must match the API's ORIGIN.
+      - ORIGIN=${OPENGYM_ORIGIN:-http://opengym.homelab}
     networks:
       - main-network
