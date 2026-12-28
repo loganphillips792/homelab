@@ -241,6 +241,12 @@ endpoints:
     interval: 60s
     conditions:
       - "[STATUS] == 200"
+  - name: openGym
+    group: apps
+    url: http://opengym.homelab/api/health
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
   - name: n8n
     group: apps
     url: http://n8n.homelab/healthz

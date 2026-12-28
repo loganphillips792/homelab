@@ -71,6 +71,7 @@
   - [Backrest](#backrest)
   - [Immich](#immich)
   - [Tube Archivist](#tube-archivist)
+  - [openGym](#opengym)
   - [Dotnet App](#dotnet-app)
 - [DNS Process Explained](#dns-process-explained)
 - [TODO](#todo)
@@ -5286,6 +5287,42 @@ done | sort -rn
 ```
 
 
+## openGym
+
+[openGym](https://github.com/DuarteSantos8/openGym) is a workout tracker: weekly plan, routines, progression and stats. It runs as three services defined in `opengym/docker-compose.yml`: `opengym-web` (nginx, serves the app), `opengym-api` (stores everything as JSON files, no database) and `opengym-mcp` (lets AI assistants use it). Caddy proxies http://opengym.homelab → `opengym-web:80`.
+
+To start it along with Arcane and the observability stack (Prometheus, Loki, Alloy, Grafana, cAdvisor):
+
+```bash
+docker compose -f docker/compose.all.yml up -d opengym-web opengym-mcp arcane prometheus loki alloy grafana cadvisor
+```
+
+`opengym-api` starts automatically with `opengym-web`.
+
+First time on the server? Pull the repo there first, and also recreate pihole, caddy, gatus and homepage so they pick up the new config: see [Deploy and verify](#7-deploy-and-verify).
+
+**First run:** open http://opengym.homelab and create your profile with a password (10+ characters). The first profile becomes the admin, so do this before sharing the address. Don't pick **Continue without account**: guest data stays in that browser and never reaches the server.
+
+**Passwords instead of passkeys:** browsers only allow passkeys over HTTPS or `http://localhost`, and Caddy serves `.homelab` over plain HTTP, so `PASSWORD_LOGIN=1` is set. Push notifications and keeping the screen awake also need HTTPS. To get them, put an HTTPS address in front (for example Tailscale Serve) and set `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` to match it. Changing `RP_ID` later invalidates any passkeys already created.
+
+**Phone app:** in the browser, go to Settings → Account → **Pair the mobile app**, then enter `http://opengym.homelab` (including the `http://`) and the code in the app.
+
+**MCP (AI assistants):** the server is at http://opengym.homelab/mcp. In openGym, go to Settings → Integrations → API tokens → **New token**, tick what the assistant may see (and **Change directly** only where it should be able to write), and copy the token, which is shown once. Then add it to Claude Code:
+
+```bash
+claude mcp add --transport http opengym http://opengym.homelab/mcp --header "Authorization: Bearer ogt_YOUR_TOKEN"
+```
+
+This only works from devices that can reach `opengym.homelab`. Connectors in the Claude and ChatGPT web and phone apps call from the internet, so they need a public HTTPS address. Revoke a token on the same settings page.
+
+**Time zone:** the MCP server uses `TZ` from `docker/.env` to decide what "today" is. With the default `Etc/UTC`, anything an assistant logs in the evening gets tomorrow's date. Set your own zone, such as `TZ=America/New_York`, then rerun the start command. Other services share this setting and switch the next time they're recreated.
+
+**Data:** everything is in `~/docker-volumes/opengym/data`, including the session signing key. Check the API is reachable through nginx with:
+
+```bash
+curl http://localhost:8099/api/health   # {"ok":true,...}
+```
+
 ## Dotnet App
 
 A Todo web API with a simple web page, built with ASP.NET Core, in `docker/dotnet-app/`. To start it, run this from that folder:
@@ -5455,6 +5492,7 @@ These services bake their public URL into the frontend at startup — they only 
 | archivebox | `BASE_URL` | `archivebox/docker-compose.yml` | `http://archivebox.localhost:8010` | `http://archivebox.homelab` |
 | forgejo | `FORGEJO_ROOT_URL` | env override at run time | `http://localhost:3014/` | `http://forgejo.homelab/` (unset = default) |
 | paperless-ngx | `PAPERLESS_URL` | env override at run time | `http://localhost:8001` | `http://paperless.homelab` (unset = default) |
+| opengym | `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` | env override at run time | `http://localhost:8099` and `localhost` | `http://opengym.homelab` and `opengym.homelab` (unset = default) |
 
 ## Applications
 
@@ -5498,6 +5536,7 @@ These services bake their public URL into the frontend at startup — they only 
 | backrest | http://localhost:9898 | http://backrest.homelab | set on first run |
 | paperless-ngx | http://localhost:8001 | http://paperless.homelab | admin / changeMe |
 | stirling-pdf | http://localhost:8097 | http://stirling.homelab | admin / stirling |
+| opengym | http://localhost:8099 | http://opengym.homelab | set on first run (first profile is admin) |
 | tubearchivist | http://localhost:8000 | http://tubearchivist.homelab | tubearchivist / changeMe |
 | pinchflat | http://localhost:8945 | http://pinchflat.homelab | N/A |
 | immich | http://localhost:2283 | http://immich.homelab | set on first run |
@@ -5540,6 +5579,8 @@ No web UI; listed for completeness.
 | paperless-ngx-broker (redis) | N/A | N/A | N/A |
 | immich postgres | N/A | N/A | postgres / postgres |
 | planka-postgres | N/A | N/A | postgres (trust auth, no password) |
+| opengym-api | N/A | N/A | N/A |
+| opengym-mcp | N/A | http://opengym.homelab/mcp | API token from openGym Settings |
 | immich-redis | N/A | N/A | N/A |
 | immich-machine-learning | N/A | N/A | N/A |
 | matomo-db (mariadb) | N/A | N/A | root pass: changeMe |
