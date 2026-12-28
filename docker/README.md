@@ -5299,6 +5299,8 @@ docker compose -f docker/compose.all.yml up -d opengym-web opengym-mcp arcane pr
 
 `opengym-api` starts automatically with `opengym-web`.
 
+First time on the server? Pull the repo there first, and also recreate pihole, caddy, gatus and homepage so they pick up the new config: see [Deploy and verify](#7-deploy-and-verify).
+
 **First run:** open http://opengym.homelab and create your profile with a password (10+ characters). The first profile becomes the admin, so do this before sharing the address. Don't pick **Continue without account**: guest data stays in that browser and never reaches the server.
 
 **Passwords instead of passkeys:** browsers only allow passkeys over HTTPS or `http://localhost`, and Caddy serves `.homelab` over plain HTTP, so `PASSWORD_LOGIN=1` is set. Push notifications and keeping the screen awake also need HTTPS. To get them, put an HTTPS address in front (for example Tailscale Serve) and set `OPENGYM_ORIGIN` and `OPENGYM_RP_ID` to match it. Changing `RP_ID` later invalidates any passkeys already created.
@@ -5312,6 +5314,8 @@ claude mcp add --transport http opengym http://opengym.homelab/mcp --header "Aut
 ```
 
 This only works from devices that can reach `opengym.homelab`. Connectors in the Claude and ChatGPT web and phone apps call from the internet, so they need a public HTTPS address. Revoke a token on the same settings page.
+
+**Time zone:** the MCP server uses `TZ` from `docker/.env` to decide what "today" is. With the default `Etc/UTC`, anything an assistant logs in the evening gets tomorrow's date. Set your own zone, such as `TZ=America/New_York`, then rerun the start command. Other services share this setting and switch the next time they're recreated.
 
 **Data:** everything is in `~/docker-volumes/opengym/data`, including the session signing key. Check the API is reachable through nginx with:
 
