@@ -5291,9 +5291,13 @@ done | sort -rn
 
 [openGym](https://github.com/DuarteSantos8/openGym) is a workout tracker: weekly plan, routines, progression and stats. It runs as two services defined in `opengym/docker-compose.yml`: `opengym-web` (nginx, serves the app) and `opengym-api` (stores everything as JSON files, no database). Caddy proxies http://opengym.homelab → `opengym-web:80`.
 
+To start it along with Arcane and the observability stack (Prometheus, Loki, Alloy, Grafana, cAdvisor):
+
 ```bash
-docker compose -f docker/compose.all.yml up -d opengym-web
+docker compose -f docker/compose.all.yml up -d opengym-web arcane prometheus loki alloy grafana cadvisor
 ```
+
+`opengym-api` starts automatically with `opengym-web`.
 
 **First run:** open http://opengym.homelab and create your profile with a password (10+ characters). The first profile becomes the admin, so do this before sharing the address. Don't pick **Continue without account**: guest data stays in that browser and never reaches the server.
 
@@ -5563,6 +5567,7 @@ No web UI; listed for completeness.
 | paperless-ngx-broker (redis) | N/A | N/A | N/A |
 | immich postgres | N/A | N/A | postgres / postgres |
 | planka-postgres | N/A | N/A | postgres (trust auth, no password) |
+| opengym-api | N/A | N/A | N/A |
 | immich-redis | N/A | N/A | N/A |
 | immich-machine-learning | N/A | N/A | N/A |
 | matomo-db (mariadb) | N/A | N/A | root pass: changeMe |
