@@ -76,6 +76,8 @@ services:
     environment:
       - MCP_PORT=3100
       - OPENGYM_API_URL=http://opengym-api:3000
+      # "Today" for logged workouts and weigh-ins; without it, evening entries land on tomorrow (UTC).
+      - TZ=${TZ}
       # Turns away browser pages from any other address. Must match the API's ORIGIN.
       - ORIGIN=${OPENGYM_ORIGIN:-http://opengym.homelab}
     networks:
