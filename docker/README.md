@@ -4766,7 +4766,9 @@ docker compose -f docker/compose.all.yml up -d hermes-agent
 Operation notes:
 
 - The container drops to UID 10000. If logs show "Permission denied" on the data directory, set `PUID`/`PGID` to the host owner or run `sudo chown -R 10000:10000 ~/docker-volumes/hermes-agent`.
-- Check version: `docker exec hermes hermes --version`
+- Check version: `docker exec hermes hermes version` (or `docker exec hermes hermes --version`)
+- List all sessions: `docker exec hermes hermes sessions list`
+- Browse sessions (interactive picker): `docker exec -it hermes hermes sessions browse`
 - Check status: `docker exec hermes hermes status --full` (reports `Manager: s6 (container supervisor)`).
 - Follow logs: `docker compose -f docker/compose.all.yml logs -f hermes-agent`.
 - Switch provider/model (e.g. to OpenRouter): `docker exec -it hermes hermes model`. A newly added key in `docker/.env` only reaches the container after it is recreated with `docker compose -f docker/compose.all.yml up -d hermes-agent`.
