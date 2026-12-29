@@ -5379,6 +5379,8 @@ This only works from devices that can reach `opengym.homelab`. Connectors in the
 curl http://localhost:8099/api/health   # {"ok":true,...}
 ```
 
+**Backup from the app:** go to Settings → Data & backup → **Export backup (JSON)**, and import that file to restore. Use **Export with photos & videos** if you have custom media.
+
 ## Dotnet App
 
 A Todo web API with a simple web page, built with ASP.NET Core, in `docker/dotnet-app/`. To start it, run this from that folder:
