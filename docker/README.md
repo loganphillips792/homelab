@@ -4821,6 +4821,12 @@ docker compose -f docker/compose.all.yml up -d hermes-agent
 
 The dashboard is available at http://hermes.homelab (Caddy → `hermes:9119`) and http://localhost:9119 on the Docker VM. Host port `9119` is published; the OpenAI-compatible API on port `8642` is not enabled or published.
 
+To chat with Hermes in the terminal once it's running (the first `hermes` is the container name, the second is the CLI inside it):
+
+```bash
+docker exec -it hermes hermes
+```
+
 To change the login, edit `HERMES_DASHBOARD_PASSWORD` and `HERMES_DASHBOARD_SECRET` in `docker/.env` on the server. You can generate the secret with:
 
 ```bash
