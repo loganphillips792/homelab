@@ -4697,8 +4697,10 @@ HACS, for example, including Kiosk Mode below) needs its own line under `resourc
 
 - **Make a room live:** rooms without entities run on demo data and say "Demo". Add `light:` or
   `climate:` to the room in `wall.yaml`, then **⋮ > Refresh** on the dashboard.
-- **Change the card:** browsers cache it for a month. After editing anything in
-  `www/wall-dashboard/`, raise `?v=` in `dashboards/lovelace.yaml` and restart Home Assistant.
+- **Change the dashboard's code (themes, ☰ menu, artwork):** whenever you edit anything in
+  `www/wall-dashboard/`, raise the `?v=` number in `dashboards/lovelace.yaml` and restart Home
+  Assistant. Otherwise browsers can keep showing the old version for up to a month. Changes to
+  `wall.yaml` don't need this.
 - Files in `www/` can be read without signing in, so keep secrets and personal details out of them.
 
 Preview changes without Home Assistant, then open http://localhost:8129/dev/ (the options are listed
