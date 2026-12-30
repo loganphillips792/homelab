@@ -4927,9 +4927,17 @@ To move Hermes from the Mac to the server, stop it on the Mac, copy `~/docker-vo
 
 #### Find the Mac's IP address
 
-```bash
-ipconfig getifaddr en0
-```
+The address you enter in Safari and Hermex is `http://<Mac's IP address>:9119`:
+
+- **IP address:** the Mac's address on your home network. Run this on the Mac to get it:
+
+  ```bash
+  ipconfig getifaddr en0
+  ```
+
+- **Port `9119`:** the Hermes dashboard port, set under `ports:` in `docker/hermes-agent/docker-compose.yml`. It stays the same unless you change it there.
+
+For example, if the command prints `192.168.1.199`, the address is `http://192.168.1.199:9119`. Use `http`, not `https`. Don't use `localhost` on the iPhone, because there it means the phone itself.
 
 `en0` is usually Wi-Fi. If it prints nothing, the Mac may be connected another way, such as Ethernet, so try `en1`. You can also find it in **System Settings > Wi-Fi > Details** (next to the connected network), listed as **IP address**.
 
