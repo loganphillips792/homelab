@@ -4497,7 +4497,7 @@ docker compose -f docker/compose.all.yml up -d homeassistant mosquitto zigbee2mq
    [Zigbee2MQTT and the SLZB-06M](#zigbee2mqtt-and-the-slzb-06m)), or it keeps restarting with a
    connection error. Leave off the service names to start the whole stack.
 
-2. Give Home Assistant about a minute to write its default `configuration.yaml`, then tell it to
+2. On an empty data dir, Home Assistant starts from `homeassistant/seed/configuration.yaml`. Tell it to
    trust Caddy and restart it. Without this block every request through `homeassistant.homelab`
    gets a 400. The file is written by root inside the container, hence `sudo`.
 
@@ -4556,9 +4556,24 @@ Then open http://localhost:8123. Two things differ from the server in this mode:
 discovery, and the broker address for the MQTT integration is `host.docker.internal` instead of
 `127.0.0.1`. No `trusted_proxies` block is needed, since this bypasses Caddy.
 
-Pass the variable on every `up` for this service. Without it Compose sees the mode changed back to
+Pass the variable on every `up` for this service, or set `HA_NETWORK_MODE=bridge` in the Mac's
+`docker/.env` once. Without it Compose sees the mode changed back to
 `host` and recreates the container. On the server, leave it unset; the
 `Published ports are discarded when using host network mode` warning there is expected.
+
+### Reset a forgotten password
+
+1. Set a new password, replacing `NEW_PASSWORD` (keep the single quotes). `admin` is the username:
+
+```bash
+docker exec homeassistant python3 -m homeassistant --script auth -c /config change_password admin 'NEW_PASSWORD'
+```
+
+2. Restart Home Assistant so it picks up the change:
+
+```bash
+docker restart homeassistant
+```
 
 ### MQTT credentials
 
@@ -4659,35 +4674,33 @@ Inspiration: [Idiot’s dream came true : r/homeassistant](https://www.reddit.co
 | Path under `homeassistant/` | What it is |
 |-|-|
 | `dashboards/wall.yaml` | Rooms, entities, starting theme, idle minutes |
+| `dashboards/lovelace.yaml` | Registers the dashboard and the card, including the card's `?v=` |
+| `seed/` | The `configuration.yaml` (and the files it includes) for an empty data dir |
 | `www/wall-dashboard/` | The card: plain JavaScript, no build step |
 | `dev/index.html` | Preview with fake data, no Home Assistant needed |
 
-Both folders are mounted read-only. Home Assistant finds them through this block, which has to be
-added to `~/docker-volumes/homeassistant/config/configuration.yaml` once per host (with `sudo` on the
-server), followed by `up -d homeassistant`. On the Mac, pass `HA_NETWORK_MODE=bridge` as usual.
+The folders are mounted read-only. If the data dir has no `configuration.yaml`, `seed/seed.sh` copies
+the one from `seed/` before Home Assistant starts, so the dashboard comes back by itself after the
+data dir is deleted. Only what is in the repo comes back: the login, integrations, HACS and anything
+made in the UI live in the data dir and need a [backup](#backup).
+
+An existing `configuration.yaml` is never overwritten, so later changes to it have to be copied into
+`seed/` by hand. On a host that was set up before `seed/` existed, replace any `lovelace:` block with
+this line (with `sudo` on the server), then run `up -d homeassistant`:
 
 ```yaml
-lovelace:
-  resource_mode: yaml
-  resources:
-    - url: /local/wall-dashboard/wall-dashboard-card.js?v=1
-      type: module
-  dashboards:
-    wall-dashboard:
-      mode: yaml
-      filename: dashboards/wall.yaml
-      title: Wall
-      icon: mdi:view-dashboard
-      show_in_sidebar: true
+lovelace: !include dashboards/lovelace.yaml
 ```
 
-`resource_mode: yaml` moves card resources from the UI to this file, so any other custom card (from
+`resource_mode: yaml` moves card resources from the UI to `lovelace.yaml`, so any other custom card (from
 HACS, for example, including Kiosk Mode below) needs its own line under `resources:`.
 
 - **Make a room live:** rooms without entities run on demo data and say "Demo". Add `light:` or
   `climate:` to the room in `wall.yaml`, then **⋮ > Refresh** on the dashboard.
-- **Change the card:** browsers cache it for a month. After editing anything in
-  `www/wall-dashboard/`, raise `?v=` in `configuration.yaml` and restart Home Assistant.
+- **Change the dashboard's code (themes, ☰ menu, artwork):** whenever you edit anything in
+  `www/wall-dashboard/`, raise the `?v=` number in `dashboards/lovelace.yaml` and restart Home
+  Assistant. Otherwise browsers can keep showing the old version for up to a month. Changes to
+  `wall.yaml` don't need this.
 - Files in `www/` can be read without signing in, so keep secrets and personal details out of them.
 
 Preview changes without Home Assistant, then open http://localhost:8129/dev/ (the options are listed

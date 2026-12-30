@@ -1,0 +1,46 @@
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+template:
+  - trigger:
+      - trigger: time
+        at: "00:00:05"
+      - trigger: homeassistant
+        event: start
+    sensor:
+      - name: Word of the Day
+        unique_id: word_of_the_day
+        icon: mdi:book-alphabet
+        state: >
+          {% set words = [
+            'ephemeral', 'laconic', 'obfuscate', 'sycophant', 'ubiquitous'
+          ] %}
+          {{ words[(now().strftime('%j') | int) % (words | length)] }}
+
+rest:
+  - resource_template: "https://api.dictionaryapi.dev/api/v2/entries/en/{{ states('sensor.word_of_the_day') }}"
+    scan_interval: 3600
+    sensor:
+      - name: Word Definition
+        unique_id: word_definition
+        value_template: >
+          {% if value_json is list %}
+            {{ value_json[0].meanings[0].definitions[0].definition[:250] }}
+          {% else %}
+            No definition found
+          {% endif %}
+        json_attributes_path: "$[0]"
+        json_attributes:
+          - phonetic
+          - meanings
+
+# The Wall dashboard, from docker/homeassistant in the homelab repo.
+lovelace: !include dashboards/lovelace.yaml
