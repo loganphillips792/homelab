@@ -4560,6 +4560,20 @@ Pass the variable on every `up` for this service. Without it Compose sees the mo
 `host` and recreates the container. On the server, leave it unset; the
 `Published ports are discarded when using host network mode` warning there is expected.
 
+### Reset a forgotten password
+
+1. Set a new password, replacing `NEW_PASSWORD` (keep the single quotes). `admin` is the username:
+
+```bash
+docker exec homeassistant python3 -m homeassistant --script auth -c /config change_password admin 'NEW_PASSWORD'
+```
+
+2. Restart Home Assistant so it picks up the change:
+
+```bash
+docker restart homeassistant
+```
+
 ### MQTT credentials
 
 `MQTT_USER` and `MQTT_PASSWORD` live in `docker/.env`. Mosquitto wants a hashed password file rather
