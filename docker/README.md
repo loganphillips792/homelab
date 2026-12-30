@@ -5398,6 +5398,8 @@ claude mcp add --transport http opengym http://opengym.homelab/mcp --header "Aut
 
 This only works from devices that can reach `opengym.homelab`. Connectors in the Claude and ChatGPT web and phone apps call from the internet, so they need a public HTTPS address. Revoke a token on the same settings page.
 
+**Exercises:** the exercises come from [hasaneyldrm/exercises-dataset: 1,324-exercise fitness dataset — animation GIFs, 180×180 thumbnails, muscle-group & equipment data, and step-by-step instructions in 6 languages. The exercise data layer behind the LogPress app.](https://github.com/hasaneyldrm/exercises-dataset)
+
 **Time zone:** the MCP server uses `TZ` from `docker/.env` to decide what "today" is. With the default `Etc/UTC`, anything an assistant logs in the evening gets tomorrow's date. Set your own zone, such as `TZ=America/New_York`, then rerun the start command. Other services share this setting and switch the next time they're recreated.
 
 **Data:** everything is in `~/docker-volumes/opengym/data`, including the session signing key. Check the API is reachable through nginx with:
