@@ -1,0 +1,14 @@
+- id: refresh_word_definition
+  alias: Refresh word definition
+  description: Look up the definition as soon as the word of the day changes or Home Assistant starts.
+  mode: restart
+  triggers:
+    - trigger: state
+      entity_id: sensor.word_of_the_day
+    - trigger: homeassistant
+      event: start
+  actions:
+    - delay: "00:00:15"
+    - action: homeassistant.update_entity
+      target:
+        entity_id: sensor.word_definition

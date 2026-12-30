@@ -48,6 +48,8 @@ services:
     # In bridge mode there is no device discovery, and the broker address for the MQTT
     # integration is host.docker.internal instead of 127.0.0.1.
     network_mode: ${HA_NETWORK_MODE:-host}
+    # Copies ./seed into an empty data dir, then runs the image's own /init.
+    entrypoint: ["sh", "/seed/seed.sh"]
     ports:
       # Ignored in host mode, where Docker prints "Published ports are discarded when
       # using host network mode" on every up. That warning is expected on the server.
@@ -70,6 +72,8 @@ services:
       # Loaded by the lovelace: block in configuration.yaml -- see "Wall dashboard" in docker/README.md.
       - ./www:/config/www:ro
       - ./dashboards:/config/dashboards:ro
+      # Starting configuration.yaml for an empty data dir, used by the entrypoint above.
+      - ./seed:/seed:ro
 
   mosquitto:
     image: eclipse-mosquitto:2

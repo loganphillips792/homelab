@@ -1,0 +1,15 @@
+# Registers the Wall dashboard and its card. configuration.yaml loads this file with
+#   lovelace: !include dashboards/lovelace.yaml
+# After changing any file in www/wall-dashboard, raise ?v= here and restart Home Assistant, or
+# browsers keep using the old copy for a month.
+resource_mode: yaml
+resources:
+  - url: /local/wall-dashboard/wall-dashboard-card.js?v=2
+    type: module
+dashboards:
+  wall-dashboard:
+    mode: yaml
+    filename: dashboards/wall.yaml
+    title: Wall
+    icon: mdi:view-dashboard
+    show_in_sidebar: true
