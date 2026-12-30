@@ -4802,8 +4802,8 @@ All state lives in `~/docker-volumes/hermes-agent` (mounted at `/opt/data`), inc
 
 Set these in `docker/.env` before first start:
 
-- `ANTHROPIC_API_KEY` — model provider key (forwarded via the compose `environment:` block)
-- `OPENROUTER_API_KEY` — optional; lets Hermes use any model on [OpenRouter](https://openrouter.ai) (Claude, GPT, Gemini, Llama, DeepSeek, …) with one key. OpenRouter adds a ~5% fee on top of provider pricing.
+- `OPENROUTER_API_KEY` — model provider key (forwarded via the compose `environment:` block); lets Hermes use any model on [OpenRouter](https://openrouter.ai) (Claude, GPT, Gemini, Llama, DeepSeek, …) with one key. OpenRouter adds a ~5% fee on top of provider pricing.
+- `ANTHROPIC_API_KEY` — optional; only needed to use Anthropic directly instead of OpenRouter
 - `HERMES_DASHBOARD_USER` / `HERMES_DASHBOARD_PASSWORD` — basic-auth login for the dashboard (it exposes API keys, so don't run it unauthenticated)
 - `HERMES_DASHBOARD_SECRET` — restart-stable session secret (`openssl rand -hex 32`)
 
@@ -4813,7 +4813,7 @@ From the repository root, run the one-time setup wizard in a real terminal befor
 docker compose -f docker/compose.all.yml run --rm -it hermes-agent setup
 ```
 
-Choose Anthropic when configuring the model. The wizard writes `config.yaml`, `.env`, and `SOUL.md` under the data directory. Then start Hermes:
+Choose OpenRouter when configuring the model, then pick a model that supports tool calling (see [Use OpenRouter with Hermes](#use-openrouter-with-hermes)). The wizard writes `config.yaml`, `.env`, and `SOUL.md` under the data directory. Then start Hermes:
 
 ```bash
 docker compose -f docker/compose.all.yml up -d hermes-agent
@@ -4853,7 +4853,7 @@ Operation notes:
 
 1. Create a key at [openrouter.ai/keys](https://openrouter.ai/keys) and add some credit. Set a spending limit on the key too, since an agent can use a lot of tokens.
 
-2. In `docker/.env` on the server, fill in the empty line:
+2. In `docker/.env` on the machine running Hermes, set:
 
    ```bash
    OPENROUTER_API_KEY=<your key>
@@ -4861,7 +4861,7 @@ Operation notes:
 
    Don't commit this one: the repo is public, and a leaked key can be used to spend your credit.
 
-3. From the repo root on the server, recreate the container so it picks up the key:
+3. From the repo root on that machine, recreate the container so it picks up the key:
 
    ```bash
    docker compose -f docker/compose.all.yml up -d hermes-agent
@@ -4914,11 +4914,11 @@ Choose a model that supports tool calling, because Hermes relies on it. You can 
 
 3. Install [Hermex](https://apps.apple.com/app/hermex/id6767006319), tap **Add your server**, and enter the same address.
 
-4. Sign in with `HERMES_DASHBOARD_USER` and `HERMES_DASHBOARD_PASSWORD` from `docker/.env`.
+4. Sign in with `HERMES_DASHBOARD_USER` and `HERMES_DASHBOARD_PASSWORD` from `docker/.env`. If iOS asks for local network access, allow it.
 
 Things to know:
 
-- **Away from home:** use Tailscale, and don't forward the port on your router. The compose file only advertises `10.0.0.0/24`, so `192.168.1.150` isn't reachable remotely until you add `192.168.1.0/24` and approve it in the Tailscale admin console.
+- **Away from home:** use Tailscale, and don't forward the port on your router. If Hermes runs on the Mac, install Tailscale on both the Mac and the iPhone, then use the Mac's Tailscale IP with port `9119`. For the server, the compose file only advertises `10.0.0.0/24`, so `192.168.1.150` isn't reachable remotely until you add `192.168.1.0/24` and approve it in the Tailscale admin console.
 - **Same capabilities as the CLI:** Hermex is only a client, so tools run in the `hermes` container. They can only see what's in that container, not the rest of the host. The advice not to use a separate container is about Hermes-webUI, which runs tools in its own container.
 - **Dashboard deprecation:** Hermex's [setup guide](https://hermexapp.com/setup) says Hermes has deprecated the dashboard in favor of a newer "Webapp" on port 9120. It also says to keep a working dashboard, so only switch if the dashboard fails.
 - **Running on the Mac:** Hermex only works while the Mac is awake and Docker Desktop is running. That's fine for trying it out, but the server is a better permanent home.
