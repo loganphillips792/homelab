@@ -267,6 +267,14 @@ Confirm port 53 is now free: `sudo ss -lunpt | grep :53 || echo "Port 53 is free
     1. docker login -u dockedupstream
     2. `docker compose -f docker/compose.all.yml up -d`
       - If you are running just the jellyfin stack: `sudo docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin tailscale hermes-agent` (Note: don't worry about the mounted directories. [We will fix that later](#changing-the-mount-path-external-drive-on-the-vm))
+        - Before running it, set these in `docker/.env`, the only env file this command needs:
+          - `PIHOLE_PASSWORD`: Pi-hole admin login
+          - `TS_AUTHKEY`: Tailscale auth key, used by both `tailscale` and Jellyfin's own Tailscale container
+          - `ARCANE_ENCRYPTION_KEY`: generate with `openssl rand -hex 32`
+          - `OPENROUTER_API_KEY`: Hermes's model provider
+          - `HERMES_DASHBOARD_USER`, `HERMES_DASHBOARD_PASSWORD`, `HERMES_DASHBOARD_SECRET`: Hermes dashboard login
+          - `GATUS_DNS` and `JELLYFIN_MUSIC_DIR` / `JELLYFIN_MOVIES_DIR` / `JELLYFIN_TVSHOWS_DIR`: the template already has the server's values
+          - `TZ`: optional, defaults to `Etc/UTC` in the template
 
 10. `sudo ss -lunpt | grep :53` If you see docker-proxy, that means that PiHole has binded to port 53
 
