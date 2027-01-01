@@ -5572,6 +5572,20 @@ https://github.com/AppFlowy-IO/AppFlowy
 
 # Loki Queries
 
+Run these in Grafana -> Explore against the Loki datasource.
+
+- All containers: `{container=~".+"}`
+- One container: `{container="gatus"}`
+- Several containers: `{container=~"gatus|caddy"}`
+- Containers with a word in their name: `{container=~".*tailscale.*"}`
+- Lines containing "error", from every container: `{container=~".+"} |= "error"`
+- The same, ignoring case: `{container=~".+"} |~ "(?i)error"`
+
+`=~` takes a regular expression, not a wildcard, so `{container=~"*"}` is a parse error. `.*` fails
+too: Loki needs at least one filter that can't match an empty value, which is why it's `.+`.
+
+Filtering on fields in JSON logs:
+
 - `{container=~".*app.*"} | json | user_email!=""`
 - `{container=~".*app.*"} | json | user_email="adminuser@example.com"`
 - `{container=~".*app.*"} | json | message="create_item_request"`
