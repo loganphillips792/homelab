@@ -941,11 +941,22 @@ docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcan
 ```
 
 - `caddy` and `pihole` are the way in, so they're always part of the command.
-- `TS_AUTHKEY` in `docker/.env` must be a real Tailscale key. Jellyfin needs it even without the
-  `tailscale` service, because it also starts `tailscale-jellyfin` and uses its network.
-- The SSD paths and the Mac's Pi-hole IP come from `docker/.env` (step 5 of
-  [One-time setup](#one-time-setup)). If Jellyfin's libraries are empty or Gatus is checking the
-  server's services, the Mac values aren't set there.
+- Before the first run, set these in `docker/.env` (step 5 of [One-time setup](#one-time-setup)),
+  the only env file this command needs.
+
+  Replace the placeholders:
+  - `PIHOLE_PASSWORD`: Pi-hole admin login
+  - `TS_AUTHKEY`: reusable Tailscale auth key. Jellyfin needs it even without the `tailscale`
+    service, because it also starts `tailscale-jellyfin` and uses its network
+  - `ARCANE_ENCRYPTION_KEY`: the command to generate it is in `docker/.env.example`
+  - `OPENROUTER_API_KEY`: Hermes's model provider
+  - `HERMES_DASHBOARD_USER`, `HERMES_DASHBOARD_PASSWORD`, `HERMES_DASHBOARD_SECRET`: Hermes
+    dashboard login
+
+  Use the Mac values instead of the server's:
+  - `JELLYFIN_MUSIC_DIR`, `JELLYFIN_MOVIES_DIR`, `JELLYFIN_TVSHOWS_DIR`: the folders under
+    `/Volumes/SSD`. If they're wrong, Jellyfin's libraries are empty
+  - `GATUS_DNS`: the Mac's IP from step 1. If it's wrong, Gatus checks the server's services
 
 Use the same command for every later `up` (add `--pull always` to update images).
 
