@@ -266,7 +266,7 @@ Confirm port 53 is now free: `sudo ss -lunpt | grep :53 || echo "Port 53 is free
 9. Bring up Docker containers
     1. docker login -u dockedupstream
     2. `docker compose -f docker/compose.all.yml up -d`
-      - If you are running just the jellyfin stack: `sudo docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin tailscale` (Note: don't worry about the mounted directories. [We will fix that later](#changing-the-mount-path-external-drive-on-the-vm))
+      - If you are running just the jellyfin stack: `sudo docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin tailscale hermes-agent` (Note: don't worry about the mounted directories. [We will fix that later](#changing-the-mount-path-external-drive-on-the-vm))
 
 10. `sudo ss -lunpt | grep :53` If you see docker-proxy, that means that PiHole has binded to port 53
 
