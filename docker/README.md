@@ -822,8 +822,8 @@ ssh root@192.168.1.98 "qm config 100 | grep -E 'memory|onboot|balloon'"
 
 # Running on the Mac (LAN access)
 
-Runs Jellyfin, Seerr, Homepage, Gatus, Arcane and the observability stack (Prometheus, Loki, Alloy,
-Grafana, cAdvisor) in Docker Desktop on the Mac, reachable from any device on the home network
+Runs Jellyfin, Seerr, Homepage, Gatus, Arcane, Tailscale, Hermes and the observability stack
+(Prometheus, Loki, Alloy, Grafana, cAdvisor) in Docker Desktop on the Mac, reachable from any device on the home network
 as `http://<name>.homelab`. Same compose files as the VM — the Mac just takes the VM's place:
 
 1. A device asks Pi-hole (on the Mac, port 53) for `jellyfin.homelab`.
@@ -937,10 +937,12 @@ Plug in the SSD **first** (see the warning under [Mac-specific gotchas](#mac-spe
 from the repo root:
 
 ```bash
-docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr
+docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr tailscale hermes-agent
 ```
 
 - `caddy` and `pihole` are the way in, so they're always part of the command.
+- `TS_AUTHKEY` in `docker/.env` must be a real Tailscale key. Jellyfin needs it even without the
+  `tailscale` service, because it also starts `tailscale-jellyfin` and uses its network.
 - The SSD paths and the Mac's Pi-hole IP come from `docker/.env` (step 5 of
   [One-time setup](#one-time-setup)). If Jellyfin's libraries are empty or Gatus is checking the
   server's services, the Mac values aren't set there.
@@ -950,7 +952,7 @@ Use the same command for every later `up` (add `--pull always` to update images)
 To stop the services but keep DNS answering for the devices pointed at the Mac:
 
 ```bash
-docker compose -f docker/compose.all.yml stop homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr
+docker compose -f docker/compose.all.yml stop homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr tailscale hermes-agent
 ```
 
 ## Checking it works
