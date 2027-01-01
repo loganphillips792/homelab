@@ -3,7 +3,7 @@
 #
 # First login is arcane / arcane-admin -- Arcane forces a password change on first sign-in.
 #
-# ENCRYPTION_KEY comes from ARCANE_ENCRYPTION_KEY in the shared docker/.env (generated with
+# ARCANE_ENCRYPTION_KEY comes from the shared docker/.env (generated with
 # `openssl rand -hex 32`). Don't rotate it casually -- it encrypts stored credentials in
 # arcane_data, so a new key orphans them.
 #
@@ -30,11 +30,11 @@ services:
       - "3552:3552" # exposed on localhost for testing; caddy also proxies internally
     environment:
       - TZ=${TZ}
-      - APP_URL=http://arcane.homelab
+      - ARCANE_APP_URL=http://arcane.homelab
       - PUID=1000
       - PGID=1000
-      - ENCRYPTION_KEY=${ARCANE_ENCRYPTION_KEY}
-      - PROJECTS_DIRECTORY=${HOME}/docker-volumes/arcane/projects
+      - ARCANE_ENCRYPTION_KEY=${ARCANE_ENCRYPTION_KEY}
+      - ARCANE_PROJECTS_DIRECTORY=${HOME}/docker-volumes/arcane/projects
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - arcane_data:/app/data
