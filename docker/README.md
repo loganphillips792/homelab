@@ -990,19 +990,20 @@ The direct ports are published on all of the Mac's interfaces, so they also work
 by IP when DNS isn't set up. Homepage is the exception: it rejects any host not in
 `HOMEPAGE_ALLOWED_HOSTS`, so use its `.homelab` name from other devices.
 
-|Service|Through Caddy|Direct|
-|-|-|-|
-|Homepage|http://homepage.homelab|http://localhost:3002 (this Mac only)|
-|Jellyfin|http://jellyfin.homelab|http://192.168.1.130:8096|
-|Seerr|http://seerr.homelab|http://192.168.1.130:5055|
-|Gatus|http://gatus.homelab|http://192.168.1.130:8082|
-|Arcane|http://arcane.homelab|http://192.168.1.130:3552|
-|Grafana|http://grafana.homelab|http://192.168.1.130:3013|
-|Prometheus|http://prometheus.homelab|http://192.168.1.130:9090|
-|Loki (API only, `/ready`)|http://loki.homelab|http://192.168.1.130:3100|
-|cAdvisor|http://cadvisor.homelab|http://192.168.1.130:8089|
-|Alloy|—|http://192.168.1.130:12345|
-|Pi-hole|http://pihole.homelab/admin/|http://192.168.1.130:8088/admin/|
+|Service|Through Caddy|Direct|Credentials|
+|-|-|-|-|
+|Homepage|http://homepage.homelab|http://localhost:3002 (this Mac only)|none|
+|Jellyfin|http://jellyfin.homelab|http://192.168.1.130:8096|set on first run|
+|Seerr|http://seerr.homelab|http://192.168.1.130:5055|sign in with a Jellyfin account (the first one becomes admin)|
+|Gatus|http://gatus.homelab|http://192.168.1.130:8082|none|
+|Arcane|http://arcane.homelab|http://192.168.1.130:3552|`arcane` / `arcane-admin` (forced change on first login)|
+|Grafana|http://grafana.homelab|http://192.168.1.130:3013|`admin` / `admin123`|
+|Prometheus|http://prometheus.homelab|http://192.168.1.130:9090|none|
+|Loki (API only, `/ready`)|http://loki.homelab|http://192.168.1.130:3100|none|
+|cAdvisor|http://cadvisor.homelab|http://192.168.1.130:8089|none|
+|Alloy|—|http://192.168.1.130:12345|none|
+|Pi-hole|http://pihole.homelab/admin/|http://192.168.1.130:8088/admin/|password: `PIHOLE_PASSWORD` in `docker/.env`|
+|Hermes|http://hermes.homelab|http://192.168.1.130:9119|`HERMES_DASHBOARD_USER` / `HERMES_DASHBOARD_PASSWORD` in `docker/.env`|
 
 In the Jellyfin TV/phone apps, enter `http://jellyfin.homelab` as the server address, or
 `http://192.168.1.130:8096` on devices that aren't using Pi-hole.
