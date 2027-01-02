@@ -7,6 +7,12 @@
   - [TailScale](#tailscale)
     - [Sharing Jellyfin with someone outside the tailnet](#sharing-jellyfin-with-someone-outside-the-tailnet)
   - [Useful Commands](#useful-commands)
+- [Running on the Mac (LAN access)](#running-on-the-mac-lan-access)
+  - [One-time setup](#one-time-setup)
+  - [Starting the stack](#starting-the-stack)
+  - [Checking it works](#checking-it-works)
+  - [URLs](#urls)
+  - [Mac-specific gotchas](#mac-specific-gotchas)
 - [Backup strategy](#backup-strategy)
   - [ArchiveBox volume backup](#archivebox-volume-backup)
 - [Backup and Restore](#backup-and-restore)
@@ -16,12 +22,6 @@
   - [Upload the repo to Google Drive](#upload-the-repo-to-google-drive)
   - [Forgejo](#forgejo)
   - [Home Assistant](#home-assistant)
-- [Running on the Mac (LAN access)](#running-on-the-mac-lan-access)
-  - [One-time setup](#one-time-setup)
-  - [Starting the stack](#starting-the-stack)
-  - [Checking it works](#checking-it-works)
-  - [URLs](#urls)
-  - [Mac-specific gotchas](#mac-specific-gotchas)
 - [Commands](#commands)
   - [Restart vs recreate](#restart-vs-recreate)
   - [Repository layout](#repository-layout)
@@ -230,7 +230,7 @@
             cp docker/.env.example docker/.env
             ```
 
-            Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which ones need a key from `openssl rand -hex 32`.
+            Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which ones need a key from `openssl rand -hex 32`. The machine-specific section at the top already has the server's paths, so leave it as it is.
         7. Add .env file for live-auction (optional)
 
     5. `sudo apt install vim`
@@ -266,7 +266,15 @@ Confirm port 53 is now free: `sudo ss -lunpt | grep :53 || echo "Port 53 is free
 9. Bring up Docker containers
     1. docker login -u dockedupstream
     2. `docker compose -f docker/compose.all.yml up -d`
-      - If you are running just the jellyfin stack: `sudo JELLYFIN_MUSIC_DIR=/Volumes/SSD/music JELLYFIN_MOVIES_DIR=/Volumes/SSD/movies JELLYFIN_TVSHOWS_DIR=/Volumes/SSD/tvshows GATUS_DNS=192.168.1.130 docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin tailscale` (Note: don't worry about the mounted directories. [We will fix that later](#changing-the-mount-path-external-drive-on-the-vm))
+      - If you are running just the jellyfin stack: `sudo docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin tailscale hermes-agent` (Note: don't worry about the mounted directories. [We will fix that later](#changing-the-mount-path-external-drive-on-the-vm))
+        - Before running it, set these in `docker/.env`, the only env file this command needs:
+          - `PIHOLE_PASSWORD`: Pi-hole admin login
+          - `TS_AUTHKEY`: Tailscale auth key, used by both `tailscale` and Jellyfin's own Tailscale container
+          - `ARCANE_ENCRYPTION_KEY`: generate with `openssl rand -hex 32`
+          - `OPENROUTER_API_KEY`: Hermes's model provider
+          - `HERMES_DASHBOARD_USER`, `HERMES_DASHBOARD_PASSWORD`, `HERMES_DASHBOARD_SECRET`: Hermes dashboard login
+          - `GATUS_DNS` and `JELLYFIN_MUSIC_DIR` / `JELLYFIN_MOVIES_DIR` / `JELLYFIN_TVSHOWS_DIR`: the template already has the server's values
+          - `TZ`: optional, defaults to `Etc/UTC` in the template
 
 10. `sudo ss -lunpt | grep :53` If you see docker-proxy, that means that PiHole has binded to port 53
 
@@ -810,6 +818,226 @@ Check what's currently set with:
 ```bash
 ssh root@192.168.1.98 "qm config 100 | grep -E 'memory|onboot|balloon'"
 ```
+
+
+# Running on the Mac (LAN access)
+
+Runs Jellyfin, Seerr, Homepage, Gatus, Arcane, Tailscale, Hermes and the observability stack
+(Prometheus, Loki, Alloy, Grafana, cAdvisor) in Docker Desktop on the Mac, reachable from any device on the home network
+as `http://<name>.homelab`. Same compose files as the VM — the Mac just takes the VM's place:
+
+1. A device asks Pi-hole (on the Mac, port 53) for `jellyfin.homelab`.
+2. Pi-hole answers with the Mac's IP (`192.168.1.130`).
+3. The device connects to the Mac on port 80, where Caddy picks the container by hostname.
+
+The long version is in [DNS Process Explained](#dns-process-explained).
+
+## One-time setup
+
+1. **Get the Mac's IP** and reserve it in the router's DHCP settings so it never changes —
+   the DNS records, `GATUS_DNS` and every device's DNS setting below all use it:
+
+    ```bash
+    ipconfig getifaddr $(route -n get default | awk '/interface:/{print $2}')
+    ```
+
+    That asks for the IP of whichever interface the Mac is actually online through (`en0` is Wi-Fi
+    on most Macs; a wired adapter shows up as a different `enX`). The rest of this section uses
+    `192.168.1.130`, the value at the time of writing; substitute yours if it differs.
+
+2. **Docker Desktop settings:** turn on *General > Start Docker Desktop when you sign in*, and
+   make sure *Resources > Network > Use kernel networking for UDP* is **off** (it breaks Pi-hole's
+   DNS on port 53).
+
+3. **Keep the Mac awake.** If it sleeps, every device pointed at it loses DNS and every service at
+   once. System Settings > Battery (or Energy) > *Prevent automatic sleeping when the display is
+   off*, or from the terminal (never sleep while on the charger):
+
+    ```bash
+    sudo pmset -c sleep 0
+    ```
+
+4. **Required: replace the placeholder IP in the DNS records with the Mac's IP.**
+   `pihole/etc-dnsmasq.d/10-homelab.conf` is committed with `10.0.0.32` as a placeholder on every
+   record, and it stays that way in git. Pi-hole serves whatever is in the file, so until the
+   placeholder is swapped for the IP from step 1, every `*.homelab` name points at an address that
+   doesn't exist and nothing loads. One command swaps the placeholder for the Mac's current IP:
+
+    ```bash
+    sed -i '' "s/10\.0\.0\.32/$(ipconfig getifaddr $(route -n get default | awk '/interface:/{print $2}'))/g" docker/pihole/etc-dnsmasq.d/10-homelab.conf
+    ```
+
+    Check that it took (every record should show the Mac's IP, none `10.0.0.32`), then restart
+    Pi-hole so it re-reads the file:
+
+    ```bash
+    grep -c 10.0.0.32 docker/pihole/etc-dnsmasq.d/10-homelab.conf   # should print 0
+    ```
+
+    ```bash
+    docker compose -f docker/compose.all.yml restart pihole
+    ```
+
+    Use a full `restart`. `pihole reloaddns` did not pick up the edited `host-record` lines when
+    this was tested.
+
+    > **Don't commit this edit.** The committed file keeps `10.0.0.32`. Before committing anything
+    > else, or before a `git pull`, put the placeholder back with
+    > `git checkout -- docker/pihole/etc-dnsmasq.d/10-homelab.conf`, then re-run the `sed` and
+    > restart afterwards. Or wrap the pull in `git stash` / `git stash pop` the same way
+    > the [Ansible deploy](../README.md#ansible) does.
+
+5. **Create `docker/.env`** from the template, if you don't have one yet. It's gitignored, so a
+   fresh clone doesn't include it (`-n` keeps an existing file):
+
+    ```bash
+    cp -n docker/.env.example docker/.env
+    ```
+
+    Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which
+    ones need a key from `openssl rand -hex 32`.
+
+    In the machine-specific section at the top, uncomment the lines under **Mac** and set `GATUS_DNS`
+    to the IP from step 1. If you already have a `docker/.env`, set the same values there. They're
+    listed under [Running through docker compose](#running-through-docker-compose).
+
+6. **Point each device's DNS at the Mac** (or set it once in the router's DHCP settings so every
+   device gets it). Don't add a public resolver as a second entry, see
+   [Pointing a device at Pi-hole for DNS](#pointing-a-device-at-pi-hole-for-dns) for why.
+
+    |Device|Where|
+    |-|-|
+    |The Mac itself|`networksetup -setdnsservers Wi-Fi 192.168.1.130`, then flush the cache (below)|
+    |iPhone / iPad|Settings > Wi-Fi > (i) next to the network > Configure DNS > Manual > `192.168.1.130`|
+    |Android|Turn off Settings > Network > *Private DNS* first, then Wi-Fi > the network > IP settings: Static > DNS 1 `192.168.1.130`|
+    |Other Macs|System Settings > Wi-Fi > Details > DNS|
+
+    ```bash
+    sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder
+    ```
+
+    To check it on the Mac, list the DNS servers set on Wi-Fi (should print `192.168.1.130`; "There
+    aren't any DNS Servers set" means it's using the router's):
+
+    ```bash
+    networksetup -getdnsservers Wi-Fi
+    ```
+
+    And the resolvers macOS is actually using right now:
+
+    ```bash
+    scutil --dns | grep nameserver
+    ```
+
+    To undo on the Mac (back to the router's DNS): `networksetup -setdnsservers Wi-Fi empty`.
+
+## Starting the stack
+
+Plug in the SSD **first** (see the warning under [Mac-specific gotchas](#mac-specific-gotchas)), then
+from the repo root:
+
+```bash
+docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr tailscale hermes-agent
+```
+
+- `caddy` and `pihole` are the way in, so they're always part of the command.
+- Before the first run, set these in `docker/.env` (step 5 of [One-time setup](#one-time-setup)),
+  the only env file this command needs.
+
+  Replace the placeholders:
+  - `PIHOLE_PASSWORD`: Pi-hole admin login
+  - `TS_AUTHKEY`: reusable Tailscale auth key. Jellyfin needs it even without the `tailscale`
+    service, because it also starts `tailscale-jellyfin` and uses its network
+  - `ARCANE_ENCRYPTION_KEY`: the command to generate it is in `docker/.env.example`
+  - `OPENROUTER_API_KEY`: Hermes's model provider
+  - `HERMES_DASHBOARD_USER`, `HERMES_DASHBOARD_PASSWORD`, `HERMES_DASHBOARD_SECRET`: Hermes
+    dashboard login
+
+  Use the Mac values instead of the server's:
+  - `JELLYFIN_MUSIC_DIR`, `JELLYFIN_MOVIES_DIR`, `JELLYFIN_TVSHOWS_DIR`: the folders under
+    `/Volumes/SSD`. If they're wrong, Jellyfin's libraries are empty
+  - `GATUS_DNS`: the Mac's IP from step 1. If it's wrong, Gatus checks the server's services
+
+Use the same command for every later `up` (add `--pull always` to update images).
+
+To stop the services but keep DNS answering for the devices pointed at the Mac:
+
+```bash
+docker compose -f docker/compose.all.yml stop homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr tailscale hermes-agent
+```
+
+## Checking it works
+
+```bash
+docker compose -f docker/compose.all.yml ps
+```
+
+```bash
+dig +short jellyfin.homelab @192.168.1.130   # should print 192.168.1.130
+```
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: homepage.homelab' http://192.168.1.130/   # 200
+```
+
+Then open http://homepage.homelab on a phone. In Gatus (http://gatus.homelab), checks for services
+that aren't running on the Mac show as down. That's expected, since its config lists the whole VM
+stack.
+
+## URLs
+
+The direct ports are published on all of the Mac's interfaces, so they also work from other devices
+by IP when DNS isn't set up. Homepage is the exception: it rejects any host not in
+`HOMEPAGE_ALLOWED_HOSTS`, so use its `.homelab` name from other devices.
+
+|Service|Through Caddy|Direct|Credentials|
+|-|-|-|-|
+|Homepage|http://homepage.homelab|http://localhost:3002 (this Mac only)|none|
+|Jellyfin|http://jellyfin.homelab|http://192.168.1.130:8096|set on first run|
+|Seerr|http://seerr.homelab|http://192.168.1.130:5055|sign in with a Jellyfin account (the first one becomes admin)|
+|Gatus|http://gatus.homelab|http://192.168.1.130:8082|none|
+|Arcane|http://arcane.homelab|http://192.168.1.130:3552|`arcane` / `arcane-admin` (forced change on first login)|
+|Grafana|http://grafana.homelab|http://192.168.1.130:3013|`admin` / `admin123`|
+|Prometheus|http://prometheus.homelab|http://192.168.1.130:9090|none|
+|Loki (API only, `/ready`)|http://loki.homelab|http://192.168.1.130:3100|none|
+|cAdvisor|http://cadvisor.homelab|http://192.168.1.130:8089|none|
+|Alloy|—|http://192.168.1.130:12345|none|
+|Pi-hole|http://pihole.homelab/admin/|http://192.168.1.130:8088/admin/|password: `PIHOLE_PASSWORD` in `docker/.env`|
+|Hermes|http://hermes.homelab|http://192.168.1.130:9119|`HERMES_DASHBOARD_USER` / `HERMES_DASHBOARD_PASSWORD` in `docker/.env`|
+
+In the Jellyfin TV/phone apps, enter `http://jellyfin.homelab` as the server address, or
+`http://192.168.1.130:8096` on devices that aren't using Pi-hole.
+
+## Mac-specific gotchas
+
+- **SSD not plugged in:** docker silently creates the missing `/Volumes/SSD/...` folders and the
+  libraries show up empty. The leftover `/Volumes/SSD` folder can also make macOS mount the drive
+  as `/Volumes/SSD 1` the next time it's plugged in. If that happens, unplug the drive and remove
+  the empty folders (`rmdir` refuses to delete anything that isn't empty):
+
+    ```bash
+    sudo rmdir /Volumes/SSD/music /Volumes/SSD/movies /Volumes/SSD/tvshows /Volumes/SSD
+    ```
+
+    Then re-plug the drive and re-run the start command with `--force-recreate`. Do the same after
+    any unplug and re-plug (see
+    [Playback error after unplugging the SSD](#playback-error-after-unplugging-the-ssd)).
+- **cAdvisor and Alloy see Docker Desktop's Linux VM, not macOS.** Their host mounts (`/sys`,
+  `/var/lib/docker`, `/var/log`) are that VM's, so host CPU/memory/log numbers in Grafana are the
+  VM's slice, not the whole Mac.
+- **The Mac's IP changed:** put the placeholder back, then redo step 4 of
+  [One-time setup](#one-time-setup) so the records get the new IP. After that, set the
+  new `GATUS_DNS` in `docker/.env`, recreate Gatus with `up -d gatus`, and update each device's DNS:
+
+    ```bash
+    git checkout -- docker/pihole/etc-dnsmasq.d/10-homelab.conf
+    ```
+
+- **Home Assistant** needs `HA_NETWORK_MODE=bridge` in the Mac's `docker/.env`, see
+  [Running it on the Mac](#running-it-on-the-mac).
+
+
+
 
 # Backup strategy
 
@@ -1470,207 +1698,6 @@ the containers by itself, so either add pre/post hooks that do, or accept a smal
 the recorder database mid-write. Home Assistant's own backups in `config/backups/` are inside the
 snapshot either way.
 
-# Running on the Mac (LAN access)
-
-Runs Jellyfin, Seerr, Homepage, Gatus, Arcane and the observability stack (Prometheus, Loki, Alloy,
-Grafana, cAdvisor) in Docker Desktop on the Mac, reachable from any device on the home network
-as `http://<name>.homelab`. Same compose files as the VM — the Mac just takes the VM's place:
-
-1. A device asks Pi-hole (on the Mac, port 53) for `jellyfin.homelab`.
-2. Pi-hole answers with the Mac's IP (`192.168.1.130`).
-3. The device connects to the Mac on port 80, where Caddy picks the container by hostname.
-
-The long version is in [DNS Process Explained](#dns-process-explained).
-
-## One-time setup
-
-1. **Get the Mac's IP** and reserve it in the router's DHCP settings so it never changes —
-   the DNS records, `GATUS_DNS` and every device's DNS setting below all use it:
-
-    ```bash
-    ipconfig getifaddr $(route -n get default | awk '/interface:/{print $2}')
-    ```
-
-    That asks for the IP of whichever interface the Mac is actually online through (`en0` is Wi-Fi
-    on most Macs; a wired adapter shows up as a different `enX`). The rest of this section uses
-    `192.168.1.130`, the value at the time of writing; substitute yours if it differs.
-
-2. **Docker Desktop settings:** turn on *General > Start Docker Desktop when you sign in*, and
-   make sure *Resources > Network > Use kernel networking for UDP* is **off** (it breaks Pi-hole's
-   DNS on port 53).
-
-3. **Keep the Mac awake.** If it sleeps, every device pointed at it loses DNS and every service at
-   once. System Settings > Battery (or Energy) > *Prevent automatic sleeping when the display is
-   off*, or from the terminal (never sleep while on the charger):
-
-    ```bash
-    sudo pmset -c sleep 0
-    ```
-
-4. **Required: replace the placeholder IP in the DNS records with the Mac's IP.**
-   `pihole/etc-dnsmasq.d/10-homelab.conf` is committed with `10.0.0.32` as a placeholder on every
-   record, and it stays that way in git. Pi-hole serves whatever is in the file, so until the
-   placeholder is swapped for the IP from step 1, every `*.homelab` name points at an address that
-   doesn't exist and nothing loads. One command swaps the placeholder for the Mac's current IP:
-
-    ```bash
-    sed -i '' "s/10\.0\.0\.32/$(ipconfig getifaddr $(route -n get default | awk '/interface:/{print $2}'))/g" docker/pihole/etc-dnsmasq.d/10-homelab.conf
-    ```
-
-    Check that it took (every record should show the Mac's IP, none `10.0.0.32`), then restart
-    Pi-hole so it re-reads the file:
-
-    ```bash
-    grep -c 10.0.0.32 docker/pihole/etc-dnsmasq.d/10-homelab.conf   # should print 0
-    ```
-
-    ```bash
-    docker compose -f docker/compose.all.yml restart pihole
-    ```
-
-    Use a full `restart`. `pihole reloaddns` did not pick up the edited `host-record` lines when
-    this was tested.
-
-    > **Don't commit this edit.** The committed file keeps `10.0.0.32`. Before committing anything
-    > else, or before a `git pull`, put the placeholder back with
-    > `git checkout -- docker/pihole/etc-dnsmasq.d/10-homelab.conf`, then re-run the `sed` and
-    > restart afterwards. Or wrap the pull in `git stash` / `git stash pop` the same way
-    > [Deploying](#deploying) does.
-
-5. **Create `docker/.env`** from the template, if you don't have one yet. It's gitignored, so a
-   fresh clone doesn't include it (`-n` keeps an existing file):
-
-    ```bash
-    cp -n docker/.env.example docker/.env
-    ```
-
-    Then edit `docker/.env` and replace the `changeMe` values. The comments in the file say which
-    ones need a key from `openssl rand -hex 32`.
-
-6. **Point each device's DNS at the Mac** (or set it once in the router's DHCP settings so every
-   device gets it). Don't add a public resolver as a second entry, see
-   [Pointing a device at Pi-hole for DNS](#pointing-a-device-at-pi-hole-for-dns) for why.
-
-    |Device|Where|
-    |-|-|
-    |The Mac itself|`networksetup -setdnsservers Wi-Fi 192.168.1.130`, then flush the cache (below)|
-    |iPhone / iPad|Settings > Wi-Fi > (i) next to the network > Configure DNS > Manual > `192.168.1.130`|
-    |Android|Turn off Settings > Network > *Private DNS* first, then Wi-Fi > the network > IP settings: Static > DNS 1 `192.168.1.130`|
-    |Other Macs|System Settings > Wi-Fi > Details > DNS|
-
-    ```bash
-    sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder
-    ```
-
-    To check it on the Mac, list the DNS servers set on Wi-Fi (should print `192.168.1.130`; "There
-    aren't any DNS Servers set" means it's using the router's):
-
-    ```bash
-    networksetup -getdnsservers Wi-Fi
-    ```
-
-    And the resolvers macOS is actually using right now:
-
-    ```bash
-    scutil --dns | grep nameserver
-    ```
-
-    To undo on the Mac (back to the router's DNS): `networksetup -setdnsservers Wi-Fi empty`.
-
-## Starting the stack
-
-Plug in the SSD **first** (see the warning under [Mac-specific gotchas](#mac-specific-gotchas)), then
-from the repo root:
-
-```bash
-JELLYFIN_MUSIC_DIR=/Volumes/SSD/music JELLYFIN_MOVIES_DIR=/Volumes/SSD/movies JELLYFIN_TVSHOWS_DIR=/Volumes/SSD/tvshows GATUS_DNS=192.168.1.130 docker compose -f docker/compose.all.yml up -d caddy pihole homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr
-```
-
-- `caddy` and `pihole` are the way in, so they're always part of the command.
-- `JELLYFIN_*` swap the VM's `/mnt/ssd/...` paths for the SSD's, see
-  [Running through docker compose](#running-through-docker-compose).
-- `GATUS_DNS` points Gatus at the Mac's Pi-hole. Its default is the VM's (`192.168.1.150`), so
-  without it Gatus checks the VM's services, or fails every check on DNS when the VM is off.
-
-These variables apply to that one command only. Run the **same** command for every later `up`
-(add `--pull always` to update images). A plain `docker compose ... up -d` recreates Gatus against
-the VM's DNS and Jellyfin against `/mnt/ssd`.
-
-To stop the services but keep DNS answering for the devices pointed at the Mac:
-
-```bash
-docker compose -f docker/compose.all.yml stop homepage gatus arcane cadvisor prometheus loki alloy grafana jellyfin seerr
-```
-
-## Checking it works
-
-```bash
-docker compose -f docker/compose.all.yml ps
-```
-
-```bash
-dig +short jellyfin.homelab @192.168.1.130   # should print 192.168.1.130
-```
-
-```bash
-curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: homepage.homelab' http://192.168.1.130/   # 200
-```
-
-Then open http://homepage.homelab on a phone. In Gatus (http://gatus.homelab), checks for services
-that aren't running on the Mac show as down. That's expected, since its config lists the whole VM
-stack.
-
-## URLs
-
-The direct ports are published on all of the Mac's interfaces, so they also work from other devices
-by IP when DNS isn't set up. Homepage is the exception: it rejects any host not in
-`HOMEPAGE_ALLOWED_HOSTS`, so use its `.homelab` name from other devices.
-
-|Service|Through Caddy|Direct|
-|-|-|-|
-|Homepage|http://homepage.homelab|http://localhost:3002 (this Mac only)|
-|Jellyfin|http://jellyfin.homelab|http://192.168.1.130:8096|
-|Seerr|http://seerr.homelab|http://192.168.1.130:5055|
-|Gatus|http://gatus.homelab|http://192.168.1.130:8082|
-|Arcane|http://arcane.homelab|http://192.168.1.130:3552|
-|Grafana|http://grafana.homelab|http://192.168.1.130:3013|
-|Prometheus|http://prometheus.homelab|http://192.168.1.130:9090|
-|Loki (API only, `/ready`)|http://loki.homelab|http://192.168.1.130:3100|
-|cAdvisor|http://cadvisor.homelab|http://192.168.1.130:8089|
-|Alloy|—|http://192.168.1.130:12345|
-|Pi-hole|http://pihole.homelab/admin/|http://192.168.1.130:8088/admin/|
-
-In the Jellyfin TV/phone apps, enter `http://jellyfin.homelab` as the server address, or
-`http://192.168.1.130:8096` on devices that aren't using Pi-hole.
-
-## Mac-specific gotchas
-
-- **SSD not plugged in:** docker silently creates the missing `/Volumes/SSD/...` folders and the
-  libraries show up empty. The leftover `/Volumes/SSD` folder can also make macOS mount the drive
-  as `/Volumes/SSD 1` the next time it's plugged in. If that happens, unplug the drive and remove
-  the empty folders (`rmdir` refuses to delete anything that isn't empty):
-
-    ```bash
-    sudo rmdir /Volumes/SSD/music /Volumes/SSD/movies /Volumes/SSD/tvshows /Volumes/SSD
-    ```
-
-    Then re-plug the drive and re-run the start command with `--force-recreate`. Do the same after
-    any unplug and re-plug (see
-    [Playback error after unplugging the SSD](#playback-error-after-unplugging-the-ssd)).
-- **cAdvisor and Alloy see Docker Desktop's Linux VM, not macOS.** Their host mounts (`/sys`,
-  `/var/lib/docker`, `/var/log`) are that VM's, so host CPU/memory/log numbers in Grafana are the
-  VM's slice, not the whole Mac.
-- **The Mac's IP changed:** put the placeholder back, then redo step 4 of
-  [One-time setup](#one-time-setup) so the records get the new IP. After that, pass the new
-  `GATUS_DNS` and update each device's DNS:
-
-    ```bash
-    git checkout -- docker/pihole/etc-dnsmasq.d/10-homelab.conf
-    ```
-
-- **Home Assistant** needs one extra variable on the Mac, see
-  [Running it on the Mac](#running-it-on-the-mac).
-
 # Commands
 
 - To pull all new versions of images and run all services:
@@ -1923,10 +1950,10 @@ than a service list, so neither needs a per-service edit.
 To bring up the observability stack, arcane, gatus, navidrome and jellyfin:
 
 ```bash
-JELLYFIN_MUSIC_DIR=/Volumes/SSD/music JELLYFIN_MOVIES_DIR=/Volumes/SSD/movies JELLYFIN_TVSHOWS_DIR=/Volumes/SSD/tvshows docker compose -f docker/compose.all.yml up -d prometheus loki alloy grafana cadvisor arcane gatus navidrome jellyfin
+docker compose -f docker/compose.all.yml up -d prometheus loki alloy grafana cadvisor arcane gatus navidrome jellyfin
 ```
 
-The `JELLYFIN_*` overrides are explained under [Running through docker compose](#running-through-docker-compose). Navidrome needs no override; `navidrome/.env` already points `NAVIDROME_MUSIC_DIR` at `/Volumes/SSD/music`.
+The media folders come from `docker/.env`, which has different paths on the Mac and the server. See [Running through docker compose](#running-through-docker-compose).
 
 To reach these from other devices on the network by `.homelab` name, see [Running on the Mac (LAN access)](#running-on-the-mac-lan-access).
 
@@ -2105,12 +2132,24 @@ You could upload to a new folder on the VM's boot disk, which has 217 GB free, a
 
 #### Running through docker compose
 
-`docker/.env` sets `JELLYFIN_MUSIC_DIR` / `JELLYFIN_MOVIES_DIR` / `JELLYFIN_TVSHOWS_DIR` to the VM paths (`/mnt/ssd/...`), which don't exist on the Mac. The SSD mounts at `/Volumes/SSD` with `movies/`, `music/` and `tvshows/` at its root, so override all three in the shell — shell variables take precedence over `.env`:
+The commands are the same on the Mac and the server. What differs is `docker/.env`, which is gitignored, so each machine has its own copy. Set it up once per machine, using the machine-specific section at the top of `docker/.env.example`:
+
+|Variable|Server|Mac|
+|-|-|-|
+|`JELLYFIN_MUSIC_DIR`|`/mnt/ssd/music`|`/Volumes/SSD/music`|
+|`JELLYFIN_MOVIES_DIR`|`/mnt/ssd/movies`|`/Volumes/SSD/movies`|
+|`JELLYFIN_TVSHOWS_DIR`|`/mnt/ssd/tvshows`|`/Volumes/SSD/tvshows`|
+|`NAVIDROME_MUSIC_DIR`|`/mnt/ssd/music`|`/Volumes/SSD/music`|
+|`GATUS_DNS`|`192.168.1.150`|`192.168.1.130`|
+|`DB_DATA_LOCATION`|`/root/docker-volumes/immich/immich/postgres`|`/Users/logan/docker-volumes/immich/immich/postgres`|
+|`BACKREST_USERDATA`|`/root/docker-volumes`|`/Users/logan/docker-volumes`|
+|`HA_NETWORK_MODE`|unset|`bridge`|
+
+The server values are active in the template. On the Mac, uncomment the Mac lines below them. If Immich already has a database on a machine, keep that machine's current `DB_DATA_LOCATION`, because a new path starts it empty.
+
+Start Jellyfin (on the server, put `sudo` in front of this and every other `docker` command here):
 
 ```bash
-JELLYFIN_MUSIC_DIR=/Volumes/SSD/music \
-JELLYFIN_MOVIES_DIR=/Volumes/SSD/movies \
-JELLYFIN_TVSHOWS_DIR=/Volumes/SSD/tvshows \
 docker compose -f docker/compose.all.yml up -d jellyfin
 ```
 
@@ -2119,39 +2158,18 @@ Then add libraries in the Jellyfin UI pointing at `/media/music` and `/media/mov
 To bring up the observability stack, arcane and homepage alongside it:
 
 ```bash
-JELLYFIN_MUSIC_DIR=/Volumes/SSD/music JELLYFIN_MOVIES_DIR=/Volumes/SSD/movies JELLYFIN_TVSHOWS_DIR=/Volumes/SSD/tvshows docker compose -f docker/compose.all.yml up -d prometheus loki alloy grafana cadvisor arcane homepage jellyfin
+docker compose -f docker/compose.all.yml up -d prometheus loki alloy grafana cadvisor arcane homepage jellyfin
 ```
-
-Variables written this way apply only to that one command. They take priority over the `/mnt/ssd/...` values in `docker/.env`, so Jellyfin mounts the SSD folders instead. Only Jellyfin uses these three variables, so the other services aren't affected.
 
 To check which folders it will mount before starting anything:
 
 ```bash
-JELLYFIN_MUSIC_DIR=/Volumes/SSD/music JELLYFIN_MOVIES_DIR=/Volumes/SSD/movies JELLYFIN_TVSHOWS_DIR=/Volumes/SSD/tvshows docker compose -f docker/compose.all.yml config jellyfin | grep source
+docker compose -f docker/compose.all.yml config jellyfin | grep source
 ```
 
-- Plug the SSD in **before** running this. If `/Volumes/SSD` isn't mounted, docker silently creates empty dirs and the libraries show up empty — unmount isn't detected either, so after re-plugging the drive run the same command with `--force-recreate`.
-- The overrides only apply to that one command. A later plain `up -d` (e.g. the full update command) recreates jellyfin with the `/mnt/ssd` paths, since the resolved config changed.
-
-##### Changing the directories in `docker/.env` instead
-
-To make a path stick without typing overrides every time, edit the three lines in `docker/.env` (compose reads it automatically because it sits next to `compose.all.yml`):
-
-```bash
-JELLYFIN_MUSIC_DIR=/mnt/ssd/music
-JELLYFIN_MOVIES_DIR=/mnt/ssd/movies
-JELLYFIN_TVSHOWS_DIR=/mnt/ssd/tvshows
-```
-
-Then recreate jellyfin. A plain `up -d` is enough, because the resolved config changed:
-
-```bash
-docker compose -f docker/compose.all.yml up -d jellyfin
-docker compose -f docker/compose.all.yml config jellyfin | grep source   # confirm the new paths
-```
-
-- `docker/.env` is gitignored, so the Mac and the VM each have their own copy and can use different paths. An edit on one never reaches the other through `git pull`. The defaults in `docker/.env.example` are the VM paths.
-- Shell variables beat `.env`. If `JELLYFIN_*_DIR` is exported in your shell (check with `env | grep JELLYFIN`), your `.env` edit is silently ignored.
+- Mount the SSD **before** running this. If it isn't mounted, docker silently creates empty dirs and the libraries show up empty. Unmounting isn't detected either, so after re-plugging the drive run the same command with `--force-recreate`.
+- After changing a path in `docker/.env`, run `up -d jellyfin` again. A plain `up -d` is enough, because the resolved config changed.
+- Shell variables beat `.env`. If one of these is exported in your shell (check with `env | grep JELLYFIN`), your `.env` value is silently ignored.
 
 
 #### Running Jellyfin without docker compose
@@ -2259,7 +2277,7 @@ The container is still holding the old, now-dead mount from before the drive was
 **Fix:** recreate the container so it mounts the SSD again. Make sure the SSD is plugged in first:
 
 ```bash
-JELLYFIN_MUSIC_DIR=/Volumes/SSD/music JELLYFIN_MOVIES_DIR=/Volumes/SSD/movies JELLYFIN_TVSHOWS_DIR=/Volumes/SSD/tvshows docker compose -f docker/compose.all.yml up -d --force-recreate jellyfin
+docker compose -f docker/compose.all.yml up -d --force-recreate jellyfin
 ```
 
 `docker restart jellyfin` won't work. A restart keeps the same container and the same broken mount. You need `--force-recreate`.
@@ -2487,13 +2505,14 @@ Always start the stack with `sudo`. If you run compose without it, Jellyfin moun
 
 [Navidrome](https://www.navidrome.org) is a self-hosted music server and streamer that's compatible with the Subsonic API, so any Subsonic client app can play from it. It's a single container defined in `navidrome/docker-compose.yml`, on `main-network`, and Caddy proxies http://navidrome.homelab → `navidrome:4533`.
 
-The music library is set by `NAVIDROME_MUSIC_DIR` in `docker/navidrome/.env`, mounted read-only at `/music`. It currently points at the SSD external drive:
+The music library is set by `NAVIDROME_MUSIC_DIR` in `docker/.env`, mounted read-only at `/music`:
 
 ```
-NAVIDROME_MUSIC_DIR=/Volumes/SSD/music
+NAVIDROME_MUSIC_DIR=/mnt/ssd/music       # server
+NAVIDROME_MUSIC_DIR=/Volumes/SSD/music   # Mac
 ```
 
-That's a Mac path and it does **not** exist on the Linux VM. Docker would silently create an empty directory there rather than fail, leaving Navidrome scanning nothing — repoint it before running this on the VM. Unset the var entirely and it falls back to `~/docker-volumes/navidrome/music`.
+`docker/navidrome/.env` also sets it, to the Mac path, but `docker/.env` takes priority. Set it in `docker/.env` on the server: without it Navidrome gets the Mac path, and Docker silently creates an empty directory there rather than fail, leaving Navidrome scanning nothing.
 
 If Navidrome is already running and you change the library path, update the env variable and then run:
 
@@ -2599,7 +2618,7 @@ findmnt /mnt/ssd                      # prints a row = actually mounted
 
 **2. Point the env var at it**
 
-In `docker/navidrome/.env`:
+In `docker/.env`:
 
 ```
 NAVIDROME_MUSIC_DIR=/mnt/ssd/music   # or just /mnt/ssd if the files are at the drive root
@@ -2616,7 +2635,7 @@ If that `ls` shows your music, the UI picks it up on the next scan.
 
 Two caveats:
 
-- `navidrome/.env` is git-tracked and shared with the Mac, so setting `/mnt/ssd` there breaks the Mac side. If you run Navidrome in both places, that file wants to be gitignored with a `.env.example` committed instead.
+- Don't set the path in `navidrome/.env`. It's git-tracked and shared with the Mac, while `docker/.env` is separate on each machine and takes priority.
 - If the drive is ext4 owned by root with restrictive permissions you'll need `chown`/`chmod` on it, or leave the container running as root (the `user: "1000:1000"` line stays commented).
 
 **Unmounting and remounting the SSD while the container runs**
@@ -4541,11 +4560,12 @@ curl -sI http://homeassistant.homelab/manifest.json    # want 200
 ### Running it on the Mac
 
 Host networking does not work for local testing: Docker Desktop's "host" is its own Linux VM, not
-macOS, so nothing answers on `localhost:8123`. Switch Home Assistant to Docker's default bridge at
-run time, which is what makes its `8123:8123` port mapping take effect:
+macOS, so nothing answers on `localhost:8123`. Set `HA_NETWORK_MODE=bridge` in the Mac's
+`docker/.env` to switch Home Assistant to Docker's default bridge, which is what makes its
+`8123:8123` port mapping take effect. Then start it:
 
 ```bash
-HA_NETWORK_MODE=bridge docker compose -f docker/compose.all.yml up -d homeassistant mosquitto zigbee2mqtt gatus arcane grafana prometheus
+docker compose -f docker/compose.all.yml up -d homeassistant mosquitto zigbee2mqtt gatus arcane grafana prometheus
 ```
 
 Leave out `zigbee2mqtt` until `SLZB_HOST` is set in `docker/.env` (see
@@ -4556,9 +4576,7 @@ Then open http://localhost:8123. Two things differ from the server in this mode:
 discovery, and the broker address for the MQTT integration is `host.docker.internal` instead of
 `127.0.0.1`. No `trusted_proxies` block is needed, since this bypasses Caddy.
 
-Pass the variable on every `up` for this service, or set `HA_NETWORK_MODE=bridge` in the Mac's
-`docker/.env` once. Without it Compose sees the mode changed back to
-`host` and recreates the container. On the server, leave it unset; the
+On the server, leave `HA_NETWORK_MODE` unset; the
 `Published ports are discarded when using host network mode` warning there is expected.
 
 ### Reset a forgotten password
@@ -4616,11 +4634,10 @@ nc -z -G 2 192.168.1.x 6638 && echo reachable
    Containers cannot resolve `.local` mDNS names, which is why this is an IP. While `SLZB_HOST` is
    empty, zigbee2mqtt restarts in a loop with a connection error.
 
-3. Start it (on the Mac, `HA_NETWORK_MODE=bridge` keeps Home Assistant in bridge mode if it is
-   recreated too):
+3. Start it:
 
 ```bash
-HA_NETWORK_MODE=bridge docker compose -f docker/compose.all.yml up -d zigbee2mqtt
+docker compose -f docker/compose.all.yml up -d zigbee2mqtt
 ```
 
 4. Open http://localhost:8095 (Mac) or http://zigbee2mqtt.homelab (server) and finish the
@@ -5554,6 +5571,20 @@ https://github.com/AppFlowy-IO/AppFlowy
 # Grafana Queries
 
 # Loki Queries
+
+Run these in Grafana -> Explore against the Loki datasource.
+
+- All containers: `{container=~".+"}`
+- One container: `{container="gatus"}`
+- Several containers: `{container=~"gatus|caddy"}`
+- Containers with a word in their name: `{container=~".*tailscale.*"}`
+- Lines containing "error", from every container: `{container=~".+"} |= "error"`
+- The same, ignoring case: `{container=~".+"} |~ "(?i)error"`
+
+`=~` takes a regular expression, not a wildcard, so `{container=~"*"}` is a parse error. `.*` fails
+too: Loki needs at least one filter that can't match an empty value, which is why it's `.+`.
+
+Filtering on fields in JSON logs:
 
 - `{container=~".*app.*"} | json | user_email!=""`
 - `{container=~".*app.*"} | json | user_email="adminuser@example.com"`
